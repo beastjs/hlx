@@ -1,10 +1,15 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { file, serve, SQL, type Server } from 'bun'
+import { file, serve, spawn, SQL, which, type Server } from 'bun'
 import { randomUUID } from 'node:crypto'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { createMediaRoutes, type IdentifyDashboard } from './api'
 import { createDashboardIdentity } from './identity'
 import { createMediaStore } from './store'
 import { createIngest } from './ingest'
+import { createJobStore } from './jobs'
+import { processTranscode } from './worker'
 
 const databaseUrl = process.env.HLX_MEDIA_TEST_DB_URL
 const appOrigin = 'https://app.example.test'
@@ -190,4 +195,66 @@ describe.skipIf(!databaseUrl)('Postgres media API', () => {
     expect(second.nextCursor).toBeNull()
     expect(second.data.every(asset => first.data.every(previous => previous.id !== asset.id))).toBe(true)
   })
+
+  test.skipIf(!which('ffmpeg') || !which('ffprobe'))('transcodes, retries and fences a reclaimed attempt', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'hlx-worker-test-'))
+    const store = createMediaStore(db!, appOrigin)
+    const jobs = createJobStore(db!)
+    const inputs = new Map<string, Blob>()
+    const outputs = new Map<string, Blob>()
+    let transient = true
+    const storage = {
+      async read(_bucket: string, key: string) { return new Response(inputs.get(key)) },
+      async write(_bucket: string, key: string, body: Blob) {
+        if (transient) { transient = false; throw new Error('fixture write failure') }
+        outputs.set(key, new Blob([await body.arrayBuffer()]))
+      },
+      async list(_bucket: string, prefix: string) {
+        return { keys: [...outputs.keys()].filter(key => key.startsWith(prefix)), nextPageToken: undefined }
+      },
+      async delete(_bucket: string, key: string) { outputs.delete(key) },
+    }
+
+    await db!`UPDATE media_jobs SET state = 'done' WHERE kind = 'transcode'`
+    async function queue(key: string, content: Blob) {
+      const assetId = randomUUID()
+      inputs.set(key, content)
+      await store.createUpload({ assetId, projectId: 'worker-test', uploadId: randomUUID(), bucket, objectKey: key, sizeBytes: content.size })
+      await store.finishUpload(bucket, key, '2', content.size)
+      return assetId
+    }
+
+    try {
+      for (const [key, size] of [['landscape', '1280x720'], ['portrait', '360x640']]) {
+        const source = join(directory, `${key}.mp4`)
+        const ffmpeg = spawn(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', `testsrc2=size=${size}:rate=24`,
+          '-t', '1', '-an', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', source])
+        expect(await ffmpeg.exited).toBe(0)
+        const content = new Blob([await file(source).arrayBuffer()])
+        const assetId = await queue(key, content)
+        let job = (await jobs.claim('transcode'))!
+        expect(job.assetId).toBe(assetId)
+        if (key === 'landscape') {
+          await processTranscode(jobs, job, storage, 'outputs')
+          expect((await store.getAsset('worker-test', assetId))?.state).toBe('queued')
+          await db!`UPDATE media_jobs SET available_at = now() WHERE id = ${job.id}`
+          job = (await jobs.claim('transcode'))!
+        }
+        await db!`UPDATE media_jobs SET lease_expires_at = now() - interval '1 second' WHERE id = ${job.id}`
+        const reclaimed = (await jobs.claim('transcode'))!
+        expect(reclaimed.attempt).toBe(job.attempt + 1)
+        expect(await jobs.finishTranscode(job, { state: 'ready', prefix: 'stale' })).toBe(false)
+        await processTranscode(jobs, reclaimed, storage, 'outputs')
+        expect((await store.getAsset('worker-test', assetId))?.state).toBe('ready')
+        const manifest = [...outputs.entries()].find(([path]) => path.includes(assetId) && path.endsWith('master.m3u8'))
+        expect(await manifest?.[1].text()).toContain(`RESOLUTION=${size}`)
+        expect(await db!`SELECT id FROM media_events WHERE asset_id = ${assetId} AND type = 'asset.ready'`).toHaveLength(1)
+      }
+      const corrupt = await queue('corrupt', new Blob(['invalid MP4']))
+      await processTranscode(jobs, (await jobs.claim('transcode'))!, storage, 'outputs')
+      expect((await store.getAsset('worker-test', corrupt))?.state).toBe('failed')
+    } finally {
+      await rm(directory, { recursive: true, force: true })
+    }
+  }, 20_000)
 })

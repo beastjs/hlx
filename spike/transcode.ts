@@ -7,8 +7,9 @@ type MediaProbe = {
   streams: { codec_type: string; codec_name: string; width?: number; height?: number }[]
 }
 
-async function run(program: string, args: string[], cwd?: string) {
-  const child = spawn([program, ...args], { cwd, stdout: 'pipe', stderr: 'pipe' })
+async function run(program: string, args: string[], cwd?: string, signal?: AbortSignal) {
+  signal?.throwIfAborted()
+  const child = spawn([program, ...args], { cwd, stdout: 'pipe', stderr: 'pipe', signal })
   const [code, output, error] = await Promise.all([
     child.exited,
     new Response(child.stdout).text(),
@@ -20,12 +21,13 @@ async function run(program: string, args: string[], cwd?: string) {
 
 export class InvalidVideo extends Error {}
 
-export async function transcode(source: string, output: string) {
+export async function transcode(source: string, output: string, signal?: AbortSignal) {
   let probe: MediaProbe
   try {
-    const json = await run('ffprobe', ['-v', 'error', '-show_format', '-show_streams', '-of', 'json', source])
+    const json = await run('ffprobe', ['-v', 'error', '-show_format', '-show_streams', '-of', 'json', source], undefined, signal)
     probe = JSON.parse(json)
   } catch {
+    signal?.throwIfAborted()
     throw new InvalidVideo('This file could not be read as an MP4 video.')
   }
 
@@ -67,10 +69,10 @@ export async function transcode(source: string, output: string) {
     '-master_pl_name', 'master.m3u8', '-var_stream_map', variantMap.join(' '),
     '-hls_segment_type', 'fmp4', '-hls_fmp4_init_filename', 'init_%v.mp4',
     '-hls_segment_filename', 'v%v/segment-%05d.m4s', 'v%v/index.m3u8',
-  ], output)
+  ], output, signal)
 
   await run('ffmpeg', [
     '-hide_banner', '-loglevel', 'error', '-nostdin', '-i', source,
     '-map', '0:v:0', '-frames:v', '1', '-vf', "scale=w='min(iw,640)':h=-2", 'poster.jpg',
-  ], output)
+  ], output, signal)
 }

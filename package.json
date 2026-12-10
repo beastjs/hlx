@@ -9,6 +9,7 @@
     "preview": "rsbuild preview",
     "spike:server": "bun spike/server.ts",
     "media:server": "bun media/server.ts",
+    "media:worker": "bun media/worker.ts",
     "typecheck": "tsrx-tsc --noEmit",
     "check": "bun run typecheck && tsc -p convex/tsconfig.json --noEmit && bun run build",
     "test:convex": "vitest run",

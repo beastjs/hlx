@@ -12,6 +12,7 @@ Set `FIREBASE_PROJECT_ID` on the intended Convex deployment to the project ID us
 | `HLX_MEDIA_DATABASE_URL` | Postgres connection string for media records, jobs, and events. |
 | `HLX_APP_ORIGIN` | Dashboard origin allowed by API CORS and used to construct embed URLs. |
 | `HLX_SOURCE_BUCKET` | Private GCS bucket for original uploads. |
+| `HLX_OUTPUT_BUCKET` | Private GCS bucket that holds attempt-specific HLS output. |
 | `HLX_PUSH_AUDIENCE` | Audience configured on the authenticated Pub/Sub push subscription. |
 | `HLX_PUSH_SERVICE_ACCOUNT` | Service account email configured on the push subscription. |
 | `HLX_MEDIA_HOST` | API bind address, defaults to `127.0.0.1`. |
@@ -42,6 +43,8 @@ Send `Authorization: Bearer <credential>` with each request. Dashboard requests 
 | `DELETE /v1/api-keys/{keyId}` | Revokes a key within the signed-in owner’s project. |
 
 Configure the source bucket to send `OBJECT_FINALIZE` notifications to an authenticated Pub/Sub push subscription at `/internal/gcs/finalized`. Its audience and service account must match the API configuration. The API reads the finalized generation from GCS and checks the actual object size before updating the upload and queuing work. Duplicate notifications are safe to retry. [Cloud Storage notifications](https://docs.cloud.google.com/storage/docs/pubsub-notifications) · [Authenticated Pub/Sub push](https://docs.cloud.google.com/pubsub/docs/authenticate-push-subscriptions)
+
+Run `bun run media:worker` with Postgres and the output bucket configured. The worker host needs FFmpeg and FFprobe. Workers renew a 45-second lease while encoding, retry transient failures up to three attempts, and isolate each attempt's output. A worker publishes the winning prefix and one lifecycle event in a single transaction after FFmpeg and storage writes succeed.
 
 P05 supplies the public embed route and consumes queued cleanup jobs. The local P01 spike is available for upload-to-playback checks during that work.
 
