@@ -4,13 +4,16 @@ import { randomUUID } from 'node:crypto'
 import { createMediaRoutes, type IdentifyDashboard } from './api'
 import { createDashboardIdentity } from './identity'
 import { createMediaStore } from './store'
+import { createIngest } from './ingest'
 
 const databaseUrl = process.env.HLX_MEDIA_TEST_DB_URL
 const appOrigin = 'https://app.example.test'
 const projectA = 'project-a'
 const projectB = 'project-b'
+const uploadProject = 'project-uploads'
 
 const identifyDashboard: IdentifyDashboard = async (token, projectId) => {
+  if (token === 'owner-upload' && projectId === uploadProject) return { kind: 'member', projectId, role: 'owner' }
   if (token === 'owner-a' && projectId === projectA) return { kind: 'member', projectId, role: 'owner' }
   if (token === 'member-a' && projectId === projectA) return { kind: 'member', projectId, role: 'member' }
   if (token === 'owner-b' && projectId === projectB) return { kind: 'member', projectId, role: 'owner' }
@@ -36,6 +39,8 @@ describe.skipIf(!databaseUrl)('Postgres media API', () => {
   let db: SQL | undefined
   let server: Server<undefined> | undefined
   let schemaCreated = false
+  const bucket = 'fixture-originals'
+  const uploads = new Map<string, { size: number; origin: string | null }>()
 
   beforeAll(async () => {
     db = new SQL(databaseUrl!, { max: 1 })
@@ -44,10 +49,21 @@ describe.skipIf(!databaseUrl)('Postgres media API', () => {
     await db`SELECT set_config('search_path', ${schema}, false)`
     const migration = await file(new URL('./migrations/001_media.sql', import.meta.url)).text()
     await db.unsafe(migration).simple()
+    const store = createMediaStore(db, appOrigin)
+    const ingest = createIngest(store, {
+      async beginUpload(_bucket, key, size, origin) {
+        uploads.set(key, { size, origin })
+        return `https://upload.example.test/${key}`
+      },
+      async metadata(_bucket, key, generation) {
+        const declared = uploads.get(key)
+        return declared ? { size: declared.size + (generation === '9' ? 1 : 0) } : null
+      },
+    }, bucket, async request => request.headers.get('Authorization') === 'Bearer fixture-push')
     server = serve({
       hostname: '127.0.0.1',
       port: 0,
-      routes: createMediaRoutes(createMediaStore(db, appOrigin), identifyDashboard, appOrigin),
+      routes: createMediaRoutes(store, identifyDashboard, appOrigin, ingest),
       fetch: () => new Response(null, { status: 404 }),
     })
   })
@@ -68,6 +84,36 @@ describe.skipIf(!databaseUrl)('Postgres media API', () => {
     if (origin) headers.set('Origin', origin)
     return fetch(new URL(path, server!.url), { method, headers })
   }
+
+  test('queues one job for duplicate finalization and rejects an unexpected size', async () => {
+    const target = new URL(`/v1/uploads?projectId=${uploadProject}`, server!.url)
+    const create = (sizeBytes: number) => fetch(target, {
+      method: 'POST', headers: { Authorization: 'Bearer owner-upload', Origin: appOrigin }, body: JSON.stringify({ sizeBytes }),
+    })
+    expect((await create(2_000_000_001)).status).toBe(400)
+
+    async function fixture(generation: string) {
+      const response = await create(32)
+      expect(response.status).toBe(201)
+      const upload = await response.json() as { uploadId: string; assetId: string; uploadUrl: string }
+      const objectId = new URL(upload.uploadUrl).pathname.slice(1)
+      expect(uploads.get(objectId)?.origin).toBe(appOrigin)
+      const notify = (token: string) => fetch(new URL('/internal/gcs/finalized', server!.url), {
+        method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify({ message: { attributes: {
+          eventType: 'OBJECT_FINALIZE', bucketId: bucket, objectId, objectGeneration: generation,
+        } } }),
+      })
+      expect((await notify('wrong')).status).toBe(401)
+      const results = await Promise.all([notify('fixture-push'), notify('fixture-push')])
+      expect(results.map(result => result.status)).toEqual([204, 204])
+      const [asset] = await db!`SELECT state FROM media_assets WHERE id = ${upload.assetId}`
+      const jobs = await db!`SELECT id FROM media_jobs WHERE asset_id = ${upload.assetId}`
+      return { state: asset.state, jobs: jobs.length }
+    }
+
+    expect(await fixture('4')).toEqual({ state: 'queued', jobs: 1 })
+    expect(await fixture('9')).toEqual({ state: 'failed', jobs: 0 })
+  })
 
   test('checks project access in both credential paths and changes assets once', async () => {
     const a = randomUUID()

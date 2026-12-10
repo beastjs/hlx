@@ -30,6 +30,43 @@ export function createMediaStore(sql: SQL, appOrigin: string) {
   }
 
   return {
+    async createUpload(input: { projectId: string; assetId: string; uploadId: string; bucket: string; objectKey: string; sizeBytes: number }) {
+      await sql.begin(async transaction => {
+        await transaction`INSERT INTO media_assets (id, project_id) VALUES (${input.assetId}, ${input.projectId})`
+        await transaction`INSERT INTO media_uploads (id, asset_id, bucket, object_key, size_bytes)
+          VALUES (${input.uploadId}, ${input.assetId}, ${input.bucket}, ${input.objectKey}, ${input.sizeBytes})`
+      })
+    },
+
+    async awaitingUpload(bucket: string, objectKey: string) {
+      const rows = await sql`SELECT 1 FROM media_uploads u JOIN media_assets a ON a.id = u.asset_id
+        WHERE u.bucket = ${bucket} AND u.object_key = ${objectKey} AND a.state = 'awaiting_upload' AND a.deleted_at IS NULL`
+      return rows.length > 0
+    },
+
+    async finishUpload(bucket: string, objectKey: string, generation: string, size: number) {
+      await sql.begin(async transaction => {
+        const [upload] = await transaction<{ id: string; assetId: string; sizeBytes: number | bigint }[]>`
+          SELECT u.id, a.id AS "assetId", u.size_bytes AS "sizeBytes"
+          FROM media_uploads u JOIN media_assets a ON a.id = u.asset_id
+          WHERE u.bucket = ${bucket} AND u.object_key = ${objectKey} AND a.state = 'awaiting_upload' AND a.deleted_at IS NULL
+          FOR UPDATE OF a, u`
+        if (!upload) return
+        await transaction`UPDATE media_uploads SET source_generation = ${generation}, completed_at = now() WHERE id = ${upload.id}`
+
+        if (size !== Number(upload.sizeBytes)) {
+          await transaction`UPDATE media_assets SET state = 'failed', failure_reason = 'Uploaded file size did not match the request.' WHERE id = ${upload.assetId}`
+          const eventId = randomUUID()
+          const payload = { id: eventId, type: 'asset.failed', createdAt: new Date().toISOString(), data: { assetId: upload.assetId, status: 'failed' } }
+          await transaction`INSERT INTO media_events (id, asset_id, type, payload) VALUES (${eventId}, ${upload.assetId}, 'asset.failed', ${JSON.stringify(payload)}::jsonb)`
+          return
+        }
+
+        await transaction`UPDATE media_assets SET state = 'queued' WHERE id = ${upload.assetId}`
+        await transaction`INSERT INTO media_jobs (id, asset_id, kind) VALUES (${randomUUID()}, ${upload.assetId}, 'transcode')`
+      })
+    },
+
     async resolveKey(token: string) {
       const [key] = await sql<{ projectId: string }[]>`
         SELECT project_id AS "projectId" FROM media_api_keys

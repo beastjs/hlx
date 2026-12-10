@@ -11,6 +11,9 @@ Set `FIREBASE_PROJECT_ID` on the intended Convex deployment to the project ID us
 | `CONVEX_URL` | URL of the Convex deployment that owns project membership. |
 | `HLX_MEDIA_DATABASE_URL` | Postgres connection string for media records, jobs, and events. |
 | `HLX_APP_ORIGIN` | Dashboard origin allowed by API CORS and used to construct embed URLs. |
+| `HLX_SOURCE_BUCKET` | Private GCS bucket for original uploads. |
+| `HLX_PUSH_AUDIENCE` | Audience configured on the authenticated Pub/Sub push subscription. |
+| `HLX_PUSH_SERVICE_ACCOUNT` | Service account email configured on the push subscription. |
 | `HLX_MEDIA_HOST` | API bind address, defaults to `127.0.0.1`. |
 | `HLX_MEDIA_PORT` | API port, defaults to `3050`. |
 
@@ -30,6 +33,7 @@ Send `Authorization: Bearer <credential>` with each request. Dashboard requests 
 
 | Endpoint | Behavior |
 | --- | --- |
+| `POST /v1/uploads` | Takes `{ sizeBytes }` for a non-empty MP4 up to 2 GB. Returns `{ assetId, uploadId, uploadUrl }` for a direct resumable upload. |
 | `GET /v1/assets` | Lists up to 50 active assets. Use `nextCursor` as the next request’s `after` parameter. |
 | `GET /v1/assets/{assetId}` | Returns the asset’s processing state and playback fields. |
 | `POST /v1/assets/{assetId}/publish` | Assigns a playback ID to a ready asset. Repeated requests return the same playback ID and embed URL. |
@@ -37,7 +41,9 @@ Send `Authorization: Bearer <credential>` with each request. Dashboard requests 
 | `POST /v1/api-keys` | Issues a key for the signed-in project owner and returns its ID and token. |
 | `DELETE /v1/api-keys/{keyId}` | Revokes a key within the signed-in owner’s project. |
 
-P03 connects resumable uploads to this service. P05 supplies the public embed route and consumes queued cleanup jobs. The local P01 spike is available for upload-to-playback checks during that work.
+Configure the source bucket to send `OBJECT_FINALIZE` notifications to an authenticated Pub/Sub push subscription at `/internal/gcs/finalized`. Its audience and service account must match the API configuration. The API reads the finalized generation from GCS and checks the actual object size before updating the upload and queuing work. Duplicate notifications are safe to retry. [Cloud Storage notifications](https://docs.cloud.google.com/storage/docs/pubsub-notifications) · [Authenticated Pub/Sub push](https://docs.cloud.google.com/pubsub/docs/authenticate-push-subscriptions)
+
+P05 supplies the public embed route and consumes queued cleanup jobs. The local P01 spike is available for upload-to-playback checks during that work.
 
 ## Verification
 

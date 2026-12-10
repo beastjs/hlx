@@ -1,5 +1,6 @@
 import type { BunRequest } from 'bun'
 import { keyPrefix, type MediaStore } from './store'
+import { acceptsUploadSize, type MediaIngest } from './ingest'
 
 export type DashboardAccess =
   | { kind: 'invalidToken' }
@@ -27,7 +28,7 @@ function validateId(id: string) {
   return id
 }
 
-export function createMediaRoutes(store: MediaStore, identifyDashboard: IdentifyDashboard, appOrigin: string) {
+export function createMediaRoutes(store: MediaStore, identifyDashboard: IdentifyDashboard, appOrigin: string, ingest?: MediaIngest) {
   async function project(request: Request, ownerOnly = false) {
     const token = /^Bearer ([^\s,]+)$/i.exec(request.headers.get('Authorization') ?? '')?.[1]
     if (!token) throw new RequestError(401, 'A bearer token is required.')
@@ -82,6 +83,23 @@ export function createMediaRoutes(store: MediaStore, identifyDashboard: Identify
   }))
 
   return {
+    '/v1/uploads': {
+      OPTIONS: preflight,
+      POST: route(async request => {
+        const projectId = await project(request)
+        const input = await request.json().catch(() => null) as { sizeBytes?: unknown } | null
+        if (!acceptsUploadSize(input?.sizeBytes)) throw new RequestError(400, 'Choose a non-empty MP4 up to 2 GB.')
+        if (!ingest) throw new RequestError(503, 'Upload storage is not configured.')
+        const upload = await ingest.createUpload(projectId, input.sizeBytes, request.headers.get('Origin'))
+        return Response.json(upload, { status: 201 })
+      }),
+    },
+    '/internal/gcs/finalized': {
+      POST: route(async request => {
+        if (!ingest) throw new RequestError(503, 'Upload storage is not configured.')
+        return ingest.finalized(request)
+      }),
+    },
     '/v1/assets': {
       OPTIONS: preflight,
       GET: route(async request => {

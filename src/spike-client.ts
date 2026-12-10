@@ -1,10 +1,5 @@
-import { createUpload } from '@mux/upchunk'
+import { uploadFile, type UploadCallbacks } from './lib/upload-file'
 import { maxUploadBytes, spikeApi, type ReadyAsset, type SpikeAsset, type SpikeUpload } from './spike-contract'
-
-type UploadCallbacks = {
-  onProgress: (value: number) => void
-  onStatus: (value: string) => void
-}
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const response = await fetch(`${spikeApi}${path}`, options)
@@ -26,26 +21,7 @@ export async function uploadVideo(file: File, { onProgress, onStatus }: UploadCa
     body: JSON.stringify({ size: file.size }),
   })
 
-  onStatus('Uploading…')
-  await new Promise<void>((resolve, reject) => {
-    const upload = createUpload({
-      endpoint: uploadUrl,
-      file,
-      chunkSize: 8192,
-      // XMLHttpRequest reports connection failures as status 0.
-      retryCodes: [0, 408, 502, 503, 504],
-    })
-    upload.on('progress', ({ detail }) => {
-      onStatus('Uploading…')
-      onProgress(detail)
-    })
-    upload.on('attemptFailure', () => onStatus('Upload interrupted. Retrying…'))
-    upload.on('offline', () => onStatus('Upload paused. Waiting for a connection…'))
-    upload.once('success', () => resolve())
-    upload.once('error', () => reject(new Error('The upload stopped. Try selecting the file again.')))
-  })
-
-  onProgress(100)
+  await uploadFile(file, uploadUrl, { onProgress, onStatus })
   onStatus('Processing video…')
   const path = `/assets/${assetId}`
   let asset = await request<SpikeAsset>(`${path}/complete`, { method: 'POST' })
