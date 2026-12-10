@@ -7,6 +7,7 @@
     "dev": "rsbuild dev",
     "build": "rsbuild build",
     "preview": "rsbuild preview",
+    "spike:server": "bun spike/server.ts",
     "typecheck": "tsrx-tsc --noEmit",
     "check": "bun run typecheck && bun run build",
     "icons:build": "bun scripts/build-icons.ts --svg src/lib/icons/svg --out src/lib/icons/icons.ts",
@@ -14,11 +15,14 @@
     "icons:unused": "bun scripts/build-icons.ts --svg src/lib/icons/svg --out src/lib/icons/icons.ts --check --unused src"
   },
   "dependencies": {
+    "@mux/upchunk": "3.5.0",
+    "@octanejs/base-ui": "0.2.3",
+    "@videojs/html": "10.8.0",
     "beast-tsrx": "0.33.0",
     "clsx": "^2.1.1",
+    "google-auth-library": "11.4.0",
     "octane": "0.33.0",
-    "tailwind-merge": "^3.6.0",
-    "@octanejs/base-ui": "0.2.3"
+    "tailwind-merge": "^3.6.0"
   },
   "devDependencies": {
     "@beastjs/cli": "latest",
@@ -29,6 +33,7 @@
     "@rsbuild/plugin-tailwindcss": "^2.0.3",
     "@tsrx/oxc": "0.24.0",
     "@tsrx/typescript-plugin": "0.7.28",
+    "@types/bun": "^1.4.5",
     "@types/node": "^26.2.0",
     "svgo": "^4.1.0",
     "tailwindcss": "^4.3.3",

@@ -17,6 +17,8 @@ Assign one agent to each task and one coordinator to integrate the changes. Star
 
 ## P01 — Staging proof and shared contracts
 
+The [P01 runbook](p01-spike.md) includes local results and the procedure for staging verification.
+
 - [ ] Run a thin upload-to-playback flow using the Beast frontend, UpChunk, a real resumable storage session, FFmpeg, and Video.js v10. Interrupt an upload mid-chunk and check that it recovers with the same session.
 - [ ] Generate a poster and at least two renditions from a source that supports them. Play and seek in Safari and Chrome, and confirm a quality switch by observing requests for both renditions.
 - [ ] Record the upload and asset API shapes, state transitions, queue payload, output layout, and webhook event envelope for implementation agents. Record the upload limits and accepted inputs with the contracts.

@@ -12,14 +12,11 @@ bun install
 bun run dev
 ```
 
-The starter is one quiet screen: a headline, a counter that shows component
-state, and links to the docs. It follows the system light/dark preference. The
-palette, type, and motion live in a few custom properties at the top of
-`src/style.css`.
+The frontend opens at `http://127.0.0.1:3000`. Run the spike API alongside it
+to upload an MP4 and preview the HLS output. [P01 setup and API contracts](docs/p01-spike.md)
 
-Edit `src/App.btsx` to get started. Declare typed props at the top of the BTSX
-file; the Beast bundler adapter compiles it into native TSRX and then lets Octane
-produce the browser module.
+The upload page is in `src/App.btsx`. The Beast bundler adapter compiles it
+into TSRX and Octane produces the browser module.
 
 The starter pins the tested `octane@0.33.0` toolchain. Run the complete local
 verification before shipping:
