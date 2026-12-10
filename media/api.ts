@@ -1,7 +1,7 @@
 import type { BunRequest } from 'bun'
 import { keyPrefix, type MediaStore } from './store'
-import { acceptsUploadSize, type MediaIngest } from './ingest'
 import type { MediaPlayback } from './playback'
+import { acceptsUploadSize, type R2Ingest } from './r2-ingest'
 
 export type DashboardAccess =
   | { kind: 'invalidToken' }
@@ -29,7 +29,8 @@ function validateId(id: string) {
   return id
 }
 
-export function createMediaRoutes(store: MediaStore, identifyDashboard: IdentifyDashboard, appOrigin: string, ingest?: MediaIngest, playback?: MediaPlayback) {
+export function createMediaRoutes(store: MediaStore, identifyDashboard: IdentifyDashboard, appOrigin: string,
+  ingest: R2Ingest, playback: MediaPlayback, readMetrics: (projectId: string) => Promise<unknown>) {
   async function project(request: Request, ownerOnly = false) {
     const token = /^Bearer ([^\s,]+)$/i.exec(request.headers.get('Authorization') ?? '')?.[1]
     if (!token) throw new RequestError(401, 'A bearer token is required.')
@@ -70,7 +71,10 @@ export function createMediaRoutes(store: MediaStore, identifyDashboard: Identify
 
       response.headers.set('Cache-Control', 'no-store')
       response.headers.append('Vary', 'Origin')
-      if (origin === appOrigin) response.headers.set('Access-Control-Allow-Origin', appOrigin)
+      if (origin === appOrigin) {
+        response.headers.set('Access-Control-Allow-Origin', appOrigin)
+        response.headers.set('Access-Control-Expose-Headers', 'Range')
+      }
       return response
     }
   }
@@ -78,12 +82,25 @@ export function createMediaRoutes(store: MediaStore, identifyDashboard: Identify
   const preflight = route(() => new Response(null, {
     status: 204,
     headers: {
-      'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
-      'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+      'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+      'Access-Control-Allow-Headers': 'Authorization, Content-Type, Content-Range',
     },
   }))
 
   return {
+    '/v1/metrics': {
+      OPTIONS: preflight,
+      GET: route(async request => {
+        const projectId = await project(request)
+        return Response.json(await readMetrics(projectId))
+      }),
+    },
+    '/v1/upload-parts/:uploadId': {
+      OPTIONS: preflight,
+      PUT: route(async (request: BunRequest<'/v1/upload-parts/:uploadId'>) => {
+        return ingest.receivePart(request, validateId(request.params.uploadId))
+      }),
+    },
     '/v1/playbacks/:playbackId': {
       OPTIONS: preflight,
       GET: route(async (request: BunRequest<'/v1/playbacks/:playbackId'>) => {
@@ -116,15 +133,8 @@ export function createMediaRoutes(store: MediaStore, identifyDashboard: Identify
         const projectId = await project(request)
         const input = await request.json().catch(() => null) as { sizeBytes?: unknown } | null
         if (!acceptsUploadSize(input?.sizeBytes)) throw new RequestError(400, 'Choose a non-empty MP4 up to 2 GB.')
-        if (!ingest) throw new RequestError(503, 'Upload storage is not configured.')
-        const upload = await ingest.createUpload(projectId, input.sizeBytes, request.headers.get('Origin'))
+        const upload = await ingest.createUpload(projectId, input.sizeBytes)
         return Response.json(upload, { status: 201 })
-      }),
-    },
-    '/internal/gcs/finalized': {
-      POST: route(async request => {
-        if (!ingest) throw new RequestError(503, 'Upload storage is not configured.')
-        return ingest.finalized(request)
       }),
     },
     '/v1/assets': {

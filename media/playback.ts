@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
-import type { MediaStorage } from './storage'
+import type { R2Storage } from './r2'
 import type { MediaStore } from './store'
 import { mediaContentType } from './worker'
 
@@ -7,7 +7,7 @@ const uuidPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 const resourcePattern = /^(?:master\.m3u8|poster\.jpg|v\d+\/(?:index\.m3u8|init_\d+\.mp4|segment-\d+\.m4s))$/
 const grantSeconds = 35 * 60
 
-export function createPlayback(store: MediaStore, storage: Pick<MediaStorage, 'read'>, config: {
+export function createPlayback(store: MediaStore, storage: Pick<R2Storage, 'read'>, config: {
   bucket: string; mediaOrigin: string; secret: string;
 }) {
   if (Buffer.byteLength(config.secret) < 32) throw new Error('HLX_PLAYBACK_SECRET must contain at least 32 bytes.')

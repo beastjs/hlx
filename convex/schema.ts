@@ -38,6 +38,7 @@ export default defineSchema({
     readyAt: v.optional(v.number()),
   }).index('by_asset_id', ['assetId'])
     .index('by_playback_id', ['playbackId'])
+    .index('by_project_and_state_and_ready', ['projectId', 'state', 'readyAt'])
     .index('by_project_and_deleted_and_created_and_asset', ['projectId', 'deletedAt', 'createdAt', 'assetId']),
   mediaUploads: defineTable({
     uploadId: v.string(),

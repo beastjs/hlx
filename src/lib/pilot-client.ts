@@ -69,10 +69,10 @@ export function projectClient(user: User, projectId: string) {
     list: (after?: string) => request<{ data: Asset[]; nextCursor: string | null }>('/v1/assets', {}, after),
     async upload(input: File, callbacks: UploadCallbacks) {
       if (input.size < 1 || input.size > maxUploadBytes) throw new Error('Choose a non-empty MP4 up to 2 GB.')
-      const upload = await request<{ assetId: string; uploadUrl: string }>('/v1/uploads', {
+      const upload = await request<{ assetId: string; uploadUrl: string; uploadToken?: string }>('/v1/uploads', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sizeBytes: input.size }),
       })
-      await uploadFile(input, upload.uploadUrl, callbacks)
+      await uploadFile(input, upload.uploadUrl, callbacks, upload.uploadToken)
       return upload.assetId
     },
     preview: (id: string) => request<Playback>(`/v1/assets/${id}/playback`, { method: 'POST' }),

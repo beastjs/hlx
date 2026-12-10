@@ -1,10 +1,13 @@
-import { file, Glob, sleep, SQL, which, write } from 'bun'
+import { file, Glob } from 'bun'
+import { createWriteStream } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { Readable } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
 import { InvalidVideo, transcode } from '../spike/transcode'
-import { createJobStore, type MediaJob } from './jobs'
-import { createStorage, type MediaStorage } from './storage'
+import type { JobStore, MediaJob, TranscodeResult } from './jobs'
+import type { R2Storage } from './r2'
 
 const maxAttempts = 3
 
@@ -14,7 +17,7 @@ export function mediaContentType(key: string) {
   return 'video/mp4'
 }
 
-export async function deletePrefix(storage: Pick<MediaStorage, 'list' | 'delete'>, bucket: string, prefix: string) {
+export async function deletePrefix(storage: Pick<R2Storage, 'list' | 'delete'>, bucket: string, prefix: string) {
   let cursor: string | undefined
   do {
     const page = await storage.list(bucket, prefix, cursor)
@@ -30,12 +33,16 @@ export function outputPrefix(job: MediaJob) {
 }
 
 export async function processCleanup(
-  jobs: ReturnType<typeof createJobStore>, job: MediaJob, storage: Pick<MediaStorage, 'list' | 'delete'>, outputBucket: string,
+  jobs: JobStore, job: MediaJob, storage: Pick<R2Storage, 'list' | 'delete' | 'abortMultipart'>,
+  outputBucket: string,
 ) {
   const heartbeat = setInterval(() => { void jobs.renew(job).catch(() => undefined) }, 10_000)
   let success = false
   try {
-    if (job.bucket && job.objectKey) await storage.delete(job.bucket, job.objectKey, job.generation ?? undefined)
+    if (job.bucket && job.objectKey) {
+      if (job.multipartId && !job.generation) await storage.abortMultipart(job.bucket, job.objectKey, job.multipartId)
+      await storage.delete(job.bucket, job.objectKey, job.generation ?? undefined)
+    }
     await deletePrefix(storage, outputBucket, `projects/${job.projectId}/assets/${job.assetId}/attempts/`)
     success = true
   } catch {
@@ -47,9 +54,9 @@ export async function processCleanup(
 }
 
 export async function processTranscode(
-  jobs: ReturnType<typeof createJobStore>,
+  jobs: JobStore,
   job: MediaJob,
-  storage: Pick<MediaStorage, 'read' | 'write' | 'list' | 'delete'>,
+  storage: Pick<R2Storage, 'read' | 'write' | 'list' | 'delete'>,
   outputBucket: string,
 ) {
   const directory = await mkdtemp(join(tmpdir(), 'hlx-worker-'))
@@ -59,15 +66,17 @@ export async function processTranscode(
     void jobs.renew(job).then(ok => { if (!ok) lease.abort() }).catch(() => lease.abort())
   }, 10_000)
 
-  let outcome: Parameters<typeof jobs.finishTranscode>[1]
+  let outcome: TranscodeResult
   try {
     if (job.attempt > maxAttempts) throw new Error('Processing attempts exhausted.')
     if (!job.bucket || !job.objectKey || !job.generation) throw new InvalidVideo('The uploaded source is missing.')
-    const response = await storage.read(job.bucket, job.objectKey, job.generation, lease.signal)
-    if (!response) throw new InvalidVideo('The uploaded source is missing.')
+    const download = AbortSignal.any([lease.signal, AbortSignal.timeout(5 * 60_000)])
+    const response = await storage.read(job.bucket, job.objectKey, job.generation, download)
+    if (!response?.body) throw new InvalidVideo('The uploaded source is missing.')
     const source = join(directory, 'source.mp4')
     const output = join(directory, 'media')
-    await write(source, response)
+    const stream = response.body as Parameters<typeof Readable.fromWeb>[0]
+    await pipeline(Readable.fromWeb(stream), createWriteStream(source), { signal: download })
     await transcode(source, output, lease.signal)
     for await (const entry of new Glob('**/*').scan({ cwd: output, onlyFiles: true })) {
       lease.signal.throwIfAborted()
@@ -97,28 +106,3 @@ export async function processTranscode(
   }
 }
 
-if (import.meta.main) {
-  const connection = process.env.HLX_MEDIA_DATABASE_URL
-  const outputBucket = process.env.HLX_OUTPUT_BUCKET
-  if (!connection || !outputBucket) throw new Error('Set HLX_MEDIA_DATABASE_URL and HLX_OUTPUT_BUCKET for the media worker.')
-  if (!which('ffmpeg') || !which('ffprobe')) throw new Error('Install FFmpeg and FFprobe for the media worker.')
-  const sql = new SQL(connection)
-  const jobs = createJobStore(sql)
-  const storage = createStorage()
-  let stopping = false
-  process.on('SIGTERM', () => { stopping = true })
-  process.on('SIGINT', () => { stopping = true })
-  while (!stopping) {
-    try {
-      const cleanup = await jobs.claim('cleanup')
-      if (cleanup) await processCleanup(jobs, cleanup, storage, outputBucket)
-      const transcodeJob = await jobs.claim('transcode')
-      if (transcodeJob) await processTranscode(jobs, transcodeJob, storage, outputBucket)
-      if (!cleanup && !transcodeJob) await sleep(1000)
-    } catch {
-      console.error('Media worker failed to complete a job. Expired jobs can be reclaimed.')
-      await sleep(2000)
-    }
-  }
-  await sql.close()
-}

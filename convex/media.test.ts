@@ -126,6 +126,50 @@ test('a finalized source with the wrong byte count records a stable failure with
   expect(JSON.parse(delivery!.body)).toMatchObject({ type: 'asset.failed', data: { status: 'failed', assetId: payload.assetId } })
 })
 
+test('project metrics cover only the project and the current seven UTC dates', async () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(new Date('2026-12-11T23:59:59Z'))
+  const { t, projectId } = await setup()
+  const other = await t.mutation(internal.projects.create, { name: 'Other', ownerFirebaseUid: 'other' })
+  await t.run(async ({ db }) => {
+    for (const sample of [
+      { projectId, assetId: 'first-day', readyAt: Date.parse('2026-12-05T00:00:00Z'), duration: 1000 },
+      { projectId, assetId: 'today', readyAt: Date.parse('2026-12-11T00:00:00Z'), duration: 5000 },
+      { projectId, assetId: 'old', readyAt: Date.parse('2026-12-04T23:59:59Z'), duration: 90_000 },
+      { projectId: other, assetId: 'other', readyAt: Date.parse('2026-12-11T00:00:00Z'), duration: 90_000 },
+    ]) {
+      const completedAt = sample.readyAt - sample.duration
+      await db.insert('mediaAssets', {
+        projectId: sample.projectId, assetId: sample.assetId, readyAt: sample.readyAt, state: 'ready', createdAt: completedAt, deletedAt: null,
+      })
+      await db.insert('mediaUploads', {
+        ...payload, assetId: sample.assetId, uploadId: `upload-${sample.assetId}`, objectKey: sample.assetId,
+        nextOffset: payload.sizeBytes, partsRecorded: 1, completedAt,
+      })
+    }
+    await db.insert('mediaPlaybackDaily', { projectId, day: '2026-12-04', bytes: 900, errors: 90 })
+    await db.insert('mediaPlaybackDaily', { projectId, day: '2026-12-05', bytes: 100, errors: 1 })
+    await db.insert('mediaPlaybackDaily', { projectId, day: '2026-12-11', bytes: 200, errors: 2 })
+    await db.insert('mediaPlaybackDaily', { projectId: other, day: '2026-12-11', bytes: 900, errors: 90 })
+  })
+
+  const readMetrics = async () => {
+    const response = await t.fetch('/media/store', {
+      method: 'POST', headers: { Authorization: `Bearer ${serviceToken}` },
+      body: JSON.stringify({ op: 'projectMetrics', args: { projectId } }),
+    })
+    expect(response.status).toBe(200)
+    return response.json()
+  }
+  expect(await readMetrics()).toEqual({
+    windowDays: 7, readiness: { sampleCount: 2, averageSeconds: 3 }, playback: { originBytes: 300, playerErrors: 3 },
+  })
+  vi.setSystemTime(new Date('2026-12-12T00:00:00Z'))
+  expect(await readMetrics()).toEqual({
+    windowDays: 7, readiness: { sampleCount: 1, averageSeconds: 5 }, playback: { originBytes: 200, playerErrors: 2 },
+  })
+})
+
 test('HTTP store requires a service bearer token and uses a fixed allowlist', async () => {
   const { t } = await setup()
   const request = (op: string, token?: string) => t.fetch('/media/store', {

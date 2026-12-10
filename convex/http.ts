@@ -1,5 +1,6 @@
 import { httpRouter } from 'convex/server'
 import { internal } from './_generated/api'
+import type { Id } from './_generated/dataModel'
 import { httpAction } from './_generated/server'
 
 const queries = {
@@ -60,6 +61,12 @@ http.route({
       return reply({ error: 'Expected an operation and its arguments.' }, 400)
     }
     const { op, args } = body
+    if (op === 'projectMetrics') {
+      // Cache by UTC day so the window advances even when the data is unchanged.
+      const today = new Date().setUTCHours(0, 0, 0, 0)
+      const input = args as { projectId: Id<'projects'> }
+      return reply(await ctx.runQuery(internal.mediaAssets.projectMetrics, { ...input, today }))
+    }
     // Use a fixed operation allowlist. Convex validates arguments before invoking each function.
     if (Object.hasOwn(queries, op)) return reply(await ctx.runQuery(queries[op as keyof typeof queries], args as never))
     if (Object.hasOwn(mutations, op)) return reply(await ctx.runMutation(mutations[op as keyof typeof mutations], args as never))

@@ -4,6 +4,8 @@ import { assetId, assetView, getAsset, jobForAsset, projectAsset, projectId, pub
 
 const output = v.union(v.object({ prefix: v.string(), projectId }), v.null())
 const pageSize = 50
+const metricsWindowDays = 7
+const dayMs = 86_400_000
 
 export const privateOutput = internalQuery({
   args: { assetId, projectId: v.optional(projectId) },
@@ -39,6 +41,42 @@ export const recordPlayback = internalMutation({
     if (current) await db.patch('mediaPlaybackDaily', current._id, { bytes: current.bytes + bytes, errors: current.errors + errors })
     else await db.insert('mediaPlaybackDaily', { projectId, day, bytes, errors })
     return null
+  },
+})
+
+export const projectMetrics = internalQuery({
+  args: { projectId, today: v.number() },
+  returns: v.object({
+    windowDays: v.literal(metricsWindowDays),
+    readiness: v.object({ sampleCount: v.number(), averageSeconds: v.union(v.number(), v.null()) }),
+    playback: v.object({ originBytes: v.number(), playerErrors: v.number() }),
+  }),
+  handler: async ({ db }, { projectId, today }) => {
+    const windowStart = today - (metricsWindowDays - 1) * dayMs
+    const firstDay = new Date(windowStart).toISOString().slice(0, 10)
+    const lastDay = new Date(today).toISOString().slice(0, 10)
+    const [ready, daily] = await Promise.all([
+      db.query('mediaAssets').withIndex('by_project_and_state_and_ready', index =>
+        index.eq('projectId', projectId).eq('state', 'ready').gte('readyAt', windowStart).lt('readyAt', today + dayMs),
+      ).order('desc').take(100),
+      db.query('mediaPlaybackDaily').withIndex('by_project_and_day', index =>
+        index.eq('projectId', projectId).gte('day', firstDay).lte('day', lastDay),
+      ).take(metricsWindowDays),
+    ])
+
+    const durations = await Promise.all(ready.map(async asset => {
+      const upload = await db.query('mediaUploads').withIndex('by_asset_id', index => index.eq('assetId', asset.assetId)).unique()
+      if (asset.readyAt === undefined || upload?.completedAt === undefined || asset.readyAt < upload.completedAt) return null
+      return asset.readyAt - upload.completedAt
+    }))
+    const samples = durations.filter(duration => duration !== null)
+    const totalMs = samples.reduce((total, duration) => total + duration, 0)
+    return {
+      windowDays: metricsWindowDays,
+      readiness: { sampleCount: samples.length, averageSeconds: samples.length ? totalMs / samples.length / 1000 : null },
+      playback: daily.reduce((total, { bytes, errors }) => ({ originBytes: total.originBytes + bytes, playerErrors: total.playerErrors + errors }),
+        { originBytes: 0, playerErrors: 0 }),
+    } as const
   },
 })
 

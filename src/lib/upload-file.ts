@@ -5,10 +5,11 @@ export type UploadCallbacks = {
   onStatus: (value: string) => void
 }
 
-export async function uploadFile(file: File, uploadUrl: string, { onProgress, onStatus }: UploadCallbacks) {
+export async function uploadFile(file: File, uploadUrl: string, { onProgress, onStatus }: UploadCallbacks, uploadToken?: string) {
   onStatus('Uploading…')
   await new Promise<void>((resolve, reject) => {
-    const upload = createUpload({ endpoint: uploadUrl, file, chunkSize: 8192, retryCodes: [0, 408, 502, 503, 504] })
+    const upload = createUpload({ endpoint: uploadUrl, file, chunkSize: 8192, retryCodes: [0, 408, 502, 503, 504],
+      headers: uploadToken ? { Authorization: `Bearer ${uploadToken}` } : undefined })
     upload.on('progress', ({ detail }) => {
       onStatus('Uploading…')
       onProgress(detail)
