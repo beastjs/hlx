@@ -29,6 +29,23 @@ export function outputPrefix(job: MediaJob) {
   return `projects/${job.projectId}/assets/${job.assetId}/attempts/${job.id}-${job.attempt}/`
 }
 
+export async function processCleanup(
+  jobs: ReturnType<typeof createJobStore>, job: MediaJob, storage: Pick<MediaStorage, 'list' | 'delete'>, outputBucket: string,
+) {
+  const heartbeat = setInterval(() => { void jobs.renew(job).catch(() => undefined) }, 10_000)
+  let success = false
+  try {
+    if (job.bucket && job.objectKey) await storage.delete(job.bucket, job.objectKey, job.generation ?? undefined)
+    await deletePrefix(storage, outputBucket, `projects/${job.projectId}/assets/${job.assetId}/attempts/`)
+    success = true
+  } catch {
+    console.warn('Media cleanup failed and may be retried.')
+  } finally {
+    clearInterval(heartbeat)
+  }
+  await jobs.finishCleanup(job, success)
+}
+
 export async function processTranscode(
   jobs: ReturnType<typeof createJobStore>,
   job: MediaJob,
@@ -93,9 +110,11 @@ if (import.meta.main) {
   process.on('SIGINT', () => { stopping = true })
   while (!stopping) {
     try {
-      const job = await jobs.claim('transcode')
-      if (job) await processTranscode(jobs, job, storage, outputBucket)
-      else await sleep(1000)
+      const cleanup = await jobs.claim('cleanup')
+      if (cleanup) await processCleanup(jobs, cleanup, storage, outputBucket)
+      const transcodeJob = await jobs.claim('transcode')
+      if (transcodeJob) await processTranscode(jobs, transcodeJob, storage, outputBucket)
+      if (!cleanup && !transcodeJob) await sleep(1000)
     } catch {
       console.error('Media worker failed to complete a job. Expired jobs can be reclaimed.')
       await sleep(2000)

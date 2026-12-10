@@ -30,6 +30,33 @@ export function createMediaStore(sql: SQL, appOrigin: string) {
   }
 
   return {
+    async privateOutput(assetId: string, projectId?: string) {
+      const [asset] = await sql<{ prefix: string; projectId: string }[]>`
+        SELECT output_prefix AS prefix, project_id AS "projectId" FROM media_assets
+        WHERE id = ${assetId} AND state = 'ready' AND deleted_at IS NULL
+        ${projectId ? sql`AND project_id = ${projectId}` : sql``}`
+      return asset ?? null
+    },
+
+    async publicOutput(playbackId: string) {
+      const [asset] = await sql<{ prefix: string; projectId: string }[]>`
+        SELECT output_prefix AS prefix, project_id AS "projectId" FROM media_assets
+        WHERE playback_id = ${playbackId} AND state = 'ready' AND deleted_at IS NULL`
+      return asset ?? null
+    },
+
+    async recordPlayback(projectId: string, bytes: number, errors: number) {
+      await sql`INSERT INTO media_playback_daily (project_id, origin_bytes, player_errors) VALUES (${projectId}, ${bytes}, ${errors})
+        ON CONFLICT (project_id, day) DO UPDATE SET origin_bytes = media_playback_daily.origin_bytes + excluded.origin_bytes,
+        player_errors = media_playback_daily.player_errors + excluded.player_errors`
+    },
+
+    async deletedUpload(bucket: string, objectKey: string) {
+      const rows = await sql`SELECT 1 FROM media_uploads u JOIN media_assets a ON a.id = u.asset_id
+        WHERE u.bucket = ${bucket} AND u.object_key = ${objectKey} AND a.deleted_at IS NOT NULL`
+      return rows.length > 0
+    },
+
     async createUpload(input: { projectId: string; assetId: string; uploadId: string; bucket: string; objectKey: string; sizeBytes: number }) {
       await sql.begin(async transaction => {
         await transaction`INSERT INTO media_assets (id, project_id) VALUES (${input.assetId}, ${input.projectId})`

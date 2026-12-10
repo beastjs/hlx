@@ -20,7 +20,7 @@ export function googlePushVerifier(audience: string, serviceAccount: string) {
 
 export function createIngest(
   store: MediaStore,
-  storage: Pick<MediaStorage, 'beginUpload' | 'metadata'>,
+  storage: Pick<MediaStorage, 'beginUpload' | 'metadata' | 'delete'>,
   bucket: string,
   verifyPush: (request: Request) => Promise<boolean>,
 ) {
@@ -51,6 +51,7 @@ export function createIngest(
         const object = await storage.metadata(bucket, objectId, objectGeneration)
         if (object) await store.finishUpload(bucket, objectId, objectGeneration, object.size)
       }
+      if (await store.deletedUpload(bucket, objectId)) await storage.delete(bucket, objectId, objectGeneration)
       return new Response(null, { status: 204 })
     },
   }

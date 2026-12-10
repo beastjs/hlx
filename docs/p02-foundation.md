@@ -13,6 +13,8 @@ Set `FIREBASE_PROJECT_ID` on the intended Convex deployment to the project ID us
 | `HLX_APP_ORIGIN` | Dashboard origin allowed by API CORS and used to construct embed URLs. |
 | `HLX_SOURCE_BUCKET` | Private GCS bucket for original uploads. |
 | `HLX_OUTPUT_BUCKET` | Private GCS bucket that holds attempt-specific HLS output. |
+| `HLX_MEDIA_PUBLIC_ORIGIN` | Public HTTPS origin for the media gateway and CDN. |
+| `HLX_PLAYBACK_SECRET` | Secret of at least 32 bytes for signing private playback grants. |
 | `HLX_PUSH_AUDIENCE` | Audience configured on the authenticated Pub/Sub push subscription. |
 | `HLX_PUSH_SERVICE_ACCOUNT` | Service account email configured on the push subscription. |
 | `HLX_MEDIA_HOST` | API bind address, defaults to `127.0.0.1`. |
@@ -46,7 +48,9 @@ Configure the source bucket to send `OBJECT_FINALIZE` notifications to an authen
 
 Run `bun run media:worker` with Postgres and the output bucket configured. The worker host needs FFmpeg and FFprobe. Workers renew a 45-second lease while encoding, retry transient failures up to three attempts, and isolate each attempt's output. A worker publishes the winning prefix and one lifecycle event in a single transaction after FFmpeg and storage writes succeed.
 
-P05 supplies the public embed route and consumes queued cleanup jobs. The local P01 spike is available for upload-to-playback checks during that work.
+`POST /v1/assets/{assetId}/playback` returns a short-lived private manifest and poster URL. `GET /v1/playbacks/{playbackId}` resolves a published embed. The gateway authorizes every private resource and marks it `no-store`. Public delivery returns `s-maxage=60, must-revalidate`. The CDN must honor those headers and disable stale serving on media routes. On deletion, the origin declines every old URL immediately. Allow up to 60 seconds for already cached public bytes, and verify the bound on the staging CDN. The worker polls for cleanup every second when idle and retries transient errors. Inspect failed cleanup jobs to track files that need operator attention.
+
+The `media_playback_daily` table records media bytes sent by the origin and reported dashboard player errors by project. CDN cache hits require CDN request logs. Join the public playback ID from the logged path to `media_assets.playback_id` to attribute those bytes.
 
 ## Verification
 

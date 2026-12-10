@@ -26,6 +26,8 @@ export function createJobStore(sql: SQL) {
           WHERE j.kind = ${kind}
             AND (j.state = 'queued' AND j.available_at <= now() OR j.state = 'running' AND j.lease_expires_at <= now())
             AND ((${kind} = 'transcode' AND a.deleted_at IS NULL) OR (${kind} = 'cleanup' AND a.deleted_at IS NOT NULL))
+            AND (${kind} <> 'cleanup' OR NOT EXISTS (SELECT 1 FROM media_jobs active
+              WHERE active.asset_id = a.id AND active.kind = 'transcode' AND active.state = 'running' AND active.lease_expires_at > now()))
           ORDER BY j.available_at, j.id LIMIT 1 FOR UPDATE OF j, a SKIP LOCKED`
         if (!job) return null
         await tx`UPDATE media_jobs SET state = 'running', attempts = ${job.attempt},
@@ -40,6 +42,13 @@ export function createJobStore(sql: SQL) {
         WHERE id = ${job.id} AND attempts = ${job.attempt} AND state = 'running' AND lease_expires_at > now()
         RETURNING id`
       return rows.length > 0
+    },
+
+    async finishCleanup(job: MediaJob, success: boolean) {
+      const state = success ? 'done' : job.attempt >= 8 ? 'failed' : 'queued'
+      await sql`UPDATE media_jobs SET state = ${state}, lease_expires_at = NULL,
+        available_at = now() + ${Math.min(300, 2 ** job.attempt)} * interval '1 second'
+        WHERE id = ${job.id} AND attempts = ${job.attempt} AND state = 'running' AND lease_expires_at > now()`
     },
 
     async finishTranscode(job: MediaJob, result: TranscodeResult) {

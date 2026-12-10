@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { file, serve, spawn, SQL, which, type Server } from 'bun'
+import { file, Glob, serve, spawn, SQL, which, type Server } from 'bun'
 import { randomUUID } from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -9,7 +9,8 @@ import { createDashboardIdentity } from './identity'
 import { createMediaStore } from './store'
 import { createIngest } from './ingest'
 import { createJobStore } from './jobs'
-import { processTranscode } from './worker'
+import { processCleanup, processTranscode } from './worker'
+import { createPlayback } from './playback'
 
 const databaseUrl = process.env.HLX_MEDIA_TEST_DB_URL
 const appOrigin = 'https://app.example.test'
@@ -46,14 +47,16 @@ describe.skipIf(!databaseUrl)('Postgres media API', () => {
   let schemaCreated = false
   const bucket = 'fixture-originals'
   const uploads = new Map<string, { size: number; origin: string | null }>()
+  const outputObjects = new Map<string, string>()
 
   beforeAll(async () => {
     db = new SQL(databaseUrl!, { max: 1 })
     await db`CREATE SCHEMA ${db(schema)}`
     schemaCreated = true
     await db`SELECT set_config('search_path', ${schema}, false)`
-    const migration = await file(new URL('./migrations/001_media.sql', import.meta.url)).text()
-    await db.unsafe(migration).simple()
+    for (const migration of [...new Glob('migrations/*.sql').scanSync(import.meta.dir)].sort()) {
+      await db.unsafe(await file(join(import.meta.dir, migration)).text()).simple()
+    }
     const store = createMediaStore(db, appOrigin)
     const ingest = createIngest(store, {
       async beginUpload(_bucket, key, size, origin) {
@@ -64,12 +67,17 @@ describe.skipIf(!databaseUrl)('Postgres media API', () => {
         const declared = uploads.get(key)
         return declared ? { size: declared.size + (generation === '9' ? 1 : 0) } : null
       },
+      async delete(_bucket, key) { uploads.delete(key) },
     }, bucket, async request => request.headers.get('Authorization') === 'Bearer fixture-push')
+    const playback = createPlayback(store, { async read(_bucket, key) {
+      const value = outputObjects.get(key)
+      return value === undefined ? null : new Response(value, { headers: { 'Content-Length': String(Buffer.byteLength(value)) } })
+    } }, { bucket: 'outputs', mediaOrigin: 'https://media.example.test', secret: 'fixture-signing-key-with-enough-length' })
     server = serve({
       hostname: '127.0.0.1',
       port: 0,
-      routes: createMediaRoutes(store, identifyDashboard, appOrigin, ingest),
-      fetch: () => new Response(null, { status: 404 }),
+      routes: createMediaRoutes(store, identifyDashboard, appOrigin, ingest, playback),
+      fetch: playback.media,
     })
   })
 
@@ -257,4 +265,37 @@ describe.skipIf(!databaseUrl)('Postgres media API', () => {
       await rm(directory, { recursive: true, force: true })
     }
   }, 20_000)
+
+  test('scopes playback grants, caches only public media, and removes deleted output', async () => {
+    await db!`UPDATE media_jobs SET state = 'done' WHERE kind = 'cleanup'`
+    const id = randomUUID()
+    const prefix = `projects/${projectA}/assets/${id}/attempts/first/`
+    outputObjects.set(`${prefix}master.m3u8`, '#EXTM3U')
+    await db!`INSERT INTO media_assets (id, project_id, state, output_prefix, ready_at)
+      VALUES (${id}, ${projectA}, 'ready', ${prefix}, now())`
+    const privateRoute = `/v1/assets/${id}/playback?projectId=${projectA}`
+    expect((await request(privateRoute, 'owner-b', 'POST')).status).toBe(403)
+    const response = await request(privateRoute, 'owner-a', 'POST')
+    expect(response.status).toBe(200)
+    const { manifestUrl } = await response.json() as { manifestUrl: string }
+    const path = new URL(manifestUrl).pathname
+    expect((await request(path, '')).headers.get('Cache-Control')).toBe('no-store')
+    expect((await request(path, '')).status).toBe(200)
+    expect((await request(path.replace(`/private/${id}/`, `/private/${randomUUID()}/`), '')).status).toBe(403)
+    expect((await request(path.replace(/\/\d+\./, '/1.'), '')).status).toBe(403)
+    const publication = await request(`/v1/assets/${id}/publish?projectId=${projectA}`, 'owner-a', 'POST')
+    const { playbackId } = await publication.json() as { playbackId: string }
+    const publicPath = `/media/public/${playbackId}/master.m3u8`
+    expect((await request(publicPath, '')).headers.get('Cache-Control')).toContain('s-maxage=60')
+    expect((await request(`/v1/assets/${id}?projectId=${projectA}`, 'owner-a', 'DELETE')).status).toBe(204)
+    expect((await request(publicPath, '')).status).toBe(404)
+    expect((await request(path, '')).status).toBe(404)
+
+    const jobs = createJobStore(db!)
+    await processCleanup(jobs, (await jobs.claim('cleanup'))!, {
+      async list(_bucket, prefix) { return { keys: [...outputObjects.keys()].filter(key => key.startsWith(prefix)), nextPageToken: undefined } },
+      async delete(_bucket, key) { outputObjects.delete(key) },
+    }, 'outputs')
+    expect(outputObjects.has(`${prefix}master.m3u8`)).toBe(false)
+  })
 })

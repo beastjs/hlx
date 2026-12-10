@@ -1,6 +1,7 @@
 import type { BunRequest } from 'bun'
 import { keyPrefix, type MediaStore } from './store'
 import { acceptsUploadSize, type MediaIngest } from './ingest'
+import type { MediaPlayback } from './playback'
 
 export type DashboardAccess =
   | { kind: 'invalidToken' }
@@ -28,7 +29,7 @@ function validateId(id: string) {
   return id
 }
 
-export function createMediaRoutes(store: MediaStore, identifyDashboard: IdentifyDashboard, appOrigin: string, ingest?: MediaIngest) {
+export function createMediaRoutes(store: MediaStore, identifyDashboard: IdentifyDashboard, appOrigin: string, ingest?: MediaIngest, playback?: MediaPlayback) {
   async function project(request: Request, ownerOnly = false) {
     const token = /^Bearer ([^\s,]+)$/i.exec(request.headers.get('Authorization') ?? '')?.[1]
     if (!token) throw new RequestError(401, 'A bearer token is required.')
@@ -83,6 +84,32 @@ export function createMediaRoutes(store: MediaStore, identifyDashboard: Identify
   }))
 
   return {
+    '/v1/playbacks/:playbackId': {
+      OPTIONS: preflight,
+      GET: route(async (request: BunRequest<'/v1/playbacks/:playbackId'>) => {
+        const info = await playback?.publicInfo(validateId(request.params.playbackId))
+        if (!info) throw new RequestError(404, 'Playback not found.')
+        return Response.json(info)
+      }),
+    },
+    '/v1/assets/:assetId/playback': {
+      OPTIONS: preflight,
+      POST: route(async (request: BunRequest<'/v1/assets/:assetId/playback'>) => {
+        const projectId = await project(request)
+        const grant = await playback?.privateGrant(projectId, validateId(request.params.assetId))
+        if (!grant) throw new RequestError(404, 'Playback not found.')
+        return Response.json(grant)
+      }),
+    },
+    '/v1/assets/:assetId/playback-errors': {
+      OPTIONS: preflight,
+      POST: route(async (request: BunRequest<'/v1/assets/:assetId/playback-errors'>) => {
+        const projectId = await project(request)
+        if (!await store.getAsset(projectId, validateId(request.params.assetId))) throw new RequestError(404, 'Asset not found.')
+        await store.recordPlayback(projectId, 0, 1)
+        return new Response(null, { status: 204 })
+      }),
+    },
     '/v1/uploads': {
       OPTIONS: preflight,
       POST: route(async request => {
