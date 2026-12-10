@@ -1,0 +1,134 @@
+import type { BunRequest } from 'bun'
+import { keyPrefix, type MediaStore } from './store'
+
+export type DashboardAccess =
+  | { kind: 'invalidToken' }
+  | { kind: 'noMembership' }
+  | { kind: 'member'; projectId: string; role: 'owner' | 'member' }
+
+export type IdentifyDashboard = (token: string, projectId: string) => Promise<DashboardAccess>
+
+class RequestError extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message)
+  }
+}
+
+function errorResponse(status: number, message: string) {
+  const response = Response.json({ error: message }, { status })
+  if (status === 401) response.headers.set('WWW-Authenticate', 'Bearer')
+  return response
+}
+
+function validateId(id: string) {
+  if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) {
+    throw new RequestError(400, 'Invalid resource ID.')
+  }
+  return id
+}
+
+export function createMediaRoutes(store: MediaStore, identifyDashboard: IdentifyDashboard, appOrigin: string) {
+  async function project(request: Request, ownerOnly = false) {
+    const token = /^Bearer ([^\s,]+)$/i.exec(request.headers.get('Authorization') ?? '')?.[1]
+    if (!token) throw new RequestError(401, 'A bearer token is required.')
+
+    const selectedProject = new URL(request.url).searchParams.get('projectId')
+    if (token.startsWith(keyPrefix)) {
+      const projectId = await store.resolveKey(token)
+      if (!projectId) throw new RequestError(401, 'Invalid API key.')
+      if (ownerOnly || (selectedProject !== null && selectedProject !== projectId)) {
+        throw new RequestError(403, 'Project access denied.')
+      }
+      return projectId
+    }
+
+    if (!selectedProject || selectedProject.length > 128) throw new RequestError(400, 'A valid projectId is required.')
+    const access = await identifyDashboard(token, selectedProject)
+    if (access.kind === 'invalidToken') throw new RequestError(401, 'Invalid Firebase ID token.')
+    if (access.kind !== 'member' || access.projectId !== selectedProject || (ownerOnly && access.role !== 'owner')) {
+      throw new RequestError(403, 'Project access denied.')
+    }
+    return access.projectId
+  }
+
+  function route<T extends Request>(handler: (request: T) => Response | Promise<Response>) {
+    return async (request: T) => {
+      const origin = request.headers.get('Origin')
+      let response: Response
+      try {
+        if (origin && origin !== appOrigin) throw new RequestError(403, 'Origin is not allowed.')
+        response = await handler(request)
+      } catch (reason) {
+        if (reason instanceof RequestError) response = errorResponse(reason.status, reason.message)
+        else {
+          console.error('A media API request failed.')
+          response = errorResponse(503, 'The media API is temporarily unavailable.')
+        }
+      }
+
+      response.headers.set('Cache-Control', 'no-store')
+      response.headers.append('Vary', 'Origin')
+      if (origin === appOrigin) response.headers.set('Access-Control-Allow-Origin', appOrigin)
+      return response
+    }
+  }
+
+  const preflight = route(() => new Response(null, {
+    status: 204,
+    headers: {
+      'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
+      'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+    },
+  }))
+
+  return {
+    '/v1/assets': {
+      OPTIONS: preflight,
+      GET: route(async request => {
+        const projectId = await project(request)
+        const after = new URL(request.url).searchParams.get('after')
+        const page = await store.listAssets(projectId, after === null ? null : validateId(after))
+        if (!page) throw new RequestError(400, 'Invalid asset cursor.')
+        return Response.json(page)
+      }),
+    },
+    '/v1/assets/:assetId': {
+      OPTIONS: preflight,
+      GET: route(async (request: BunRequest<'/v1/assets/:assetId'>) => {
+        const projectId = await project(request)
+        const asset = await store.getAsset(projectId, validateId(request.params.assetId))
+        if (!asset) throw new RequestError(404, 'Asset not found.')
+        return Response.json(asset)
+      }),
+      DELETE: route(async (request: BunRequest<'/v1/assets/:assetId'>) => {
+        const projectId = await project(request)
+        const deleted = await store.deleteAsset(projectId, validateId(request.params.assetId))
+        if (!deleted) throw new RequestError(404, 'Asset not found.')
+        return new Response(null, { status: 204 })
+      }),
+    },
+    '/v1/assets/:assetId/publish': {
+      OPTIONS: preflight,
+      POST: route(async (request: BunRequest<'/v1/assets/:assetId/publish'>) => {
+        const projectId = await project(request)
+        const result = await store.publishAsset(projectId, validateId(request.params.assetId))
+        if (result.kind === 'notReady') throw new RequestError(409, 'Only ready assets can be published.')
+        if (result.kind === 'missing') throw new RequestError(404, 'Asset not found.')
+        return Response.json(result.asset)
+      }),
+    },
+    '/v1/api-keys': {
+      OPTIONS: preflight,
+      POST: route(async request => Response.json(await store.issueKey(await project(request, true)), { status: 201 })),
+    },
+    '/v1/api-keys/:keyId': {
+      OPTIONS: preflight,
+      DELETE: route(async (request: BunRequest<'/v1/api-keys/:keyId'>) => {
+        const projectId = await project(request, true)
+        const revoked = await store.revokeKey(projectId, validateId(request.params.keyId))
+        if (!revoked) throw new RequestError(404, 'API key not found.')
+        return new Response(null, { status: 204 })
+      }),
+    },
+  }
+}

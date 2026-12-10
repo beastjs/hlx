@@ -62,11 +62,11 @@ Staging sign-off requires a dedicated GCS bucket and a run in the Safari app. Sa
 
 | Contract | Pilot behavior |
 | --- | --- |
-| Upload creation | `POST /v1/uploads` takes `{ sizeBytes }` and returns `{ uploadId, assetId, uploadUrl }`. Each new asset starts private. Authorize the request using a project-scoped credential. |
+| Upload creation | `POST /v1/uploads` takes `{ sizeBytes }` and returns `{ uploadId, assetId, uploadUrl }`. Each new asset starts private. Authenticate dashboard requests with Firebase ID tokens and check project membership in Convex. Developer requests use project-scoped API keys. |
 | Asset management | `GET /v1/assets`, `GET /v1/assets/{assetId}`, `POST /v1/assets/{assetId}/publish`, and `DELETE /v1/assets/{assetId}` act within the caller’s project. Publish returns the asset’s public playback ID and embed URL once it is ready. |
 | Lifecycle | `awaiting_upload → queued → processing → ready`. Invalid input and exhausted processing attempts move to `failed`. Track public visibility and deletion separately from processing state. |
 | Job handoff | A finalized source object creates a durable job with `{ assetId, bucket, objectKey, generation }`. Use the object key and generation for deduplication. Queue creation and the transition to `queued` commit together. |
 | Storage | Originals live under `projects/{projectId}/uploads/{uploadId}/`. Each processing attempt writes `master.m3u8`, variant playlists, segments, and `poster.jpg` under `projects/{projectId}/assets/{assetId}/attempts/{attemptId}/`. A ready asset points at one completed attempt. |
 | Events | `asset.ready` and `asset.failed` use `{ id, type, createdAt, data: { assetId, status } }`. Keep the event ID and body stable across delivery attempts. Sign each delivery using HMAC-SHA256 over the delivery timestamp and exact request body, with a documented verification procedure. |
 
-The pilot replaces the spike’s browser completion request with storage finalization events. It also moves job and asset state to Postgres and serves ready outputs through the CDN.
+The pilot replaces the spike’s browser completion request with storage finalization events. It moves job and asset state to Postgres, uses Convex for user and project data, and serves ready outputs through the CDN. The pilot dashboard deploys to Cloudflare with Wrangler. [Pilot architecture](build-plan.md)

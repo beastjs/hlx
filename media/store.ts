@@ -1,0 +1,117 @@
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
+import type { SQL } from 'bun'
+
+type AssetState = 'awaiting_upload' | 'queued' | 'processing' | 'ready' | 'failed'
+
+type AssetRow = {
+  id: string
+  state: AssetState
+  createdAt: Date
+  playbackId: string | null
+  failureReason: string | null
+}
+
+export const keyPrefix = 'hlx_'
+const pageSize = 50
+
+function hashToken(token: string) {
+  return createHash('sha256').update(token).digest('hex')
+}
+
+export function createMediaStore(sql: SQL, appOrigin: string) {
+  const assetColumns = sql`id, state, created_at AS "createdAt", playback_id AS "playbackId",
+    failure_reason AS "failureReason"`
+
+  function publicAsset(row: AssetRow) {
+    return {
+      ...row,
+      embedUrl: row.playbackId ? new URL(`/embed/${row.playbackId}`, appOrigin).href : null,
+    }
+  }
+
+  return {
+    async resolveKey(token: string) {
+      const [key] = await sql<{ projectId: string }[]>`
+        SELECT project_id AS "projectId" FROM media_api_keys
+        WHERE token_hash = ${hashToken(token)} AND revoked_at IS NULL
+      `
+      return key?.projectId ?? null
+    },
+
+    async issueKey(projectId: string) {
+      const id = randomUUID()
+      const token = `${keyPrefix}${randomBytes(32).toString('base64url')}`
+      await sql`INSERT INTO media_api_keys (id, project_id, token_hash) VALUES (${id}, ${projectId}, ${hashToken(token)})`
+      return { id, token }
+    },
+
+    async revokeKey(projectId: string, keyId: string) {
+      const rows = await sql`
+        UPDATE media_api_keys SET revoked_at = COALESCE(revoked_at, now())
+        WHERE id = ${keyId} AND project_id = ${projectId} RETURNING id
+      `
+      return rows.length > 0
+    },
+
+    async listAssets(projectId: string, after: string | null) {
+      if (after) {
+        const [cursor] = await sql`SELECT id FROM media_assets WHERE id = ${after} AND project_id = ${projectId}`
+        if (!cursor) return null
+      }
+
+      const rows = await sql<AssetRow[]>`
+        SELECT ${assetColumns} FROM media_assets
+        WHERE project_id = ${projectId} AND deleted_at IS NULL
+        ${after ? sql`AND (created_at, id) < (SELECT created_at, id FROM media_assets
+          WHERE id = ${after} AND project_id = ${projectId})` : sql``}
+        ORDER BY created_at DESC, id DESC LIMIT ${pageSize + 1}
+      `
+      const page = rows.slice(0, pageSize)
+      return { data: page.map(publicAsset), nextCursor: rows.length > pageSize ? page.at(-1)!.id : null }
+    },
+
+    async getAsset(projectId: string, assetId: string) {
+      const [row] = await sql<AssetRow[]>`
+        SELECT ${assetColumns} FROM media_assets
+        WHERE id = ${assetId} AND project_id = ${projectId} AND deleted_at IS NULL
+      `
+      return row ? publicAsset(row) : null
+    },
+
+    async publishAsset(projectId: string, assetId: string) {
+      const [row] = await sql<AssetRow[]>`
+        UPDATE media_assets SET playback_id = COALESCE(playback_id, ${randomUUID()})
+        WHERE id = ${assetId} AND project_id = ${projectId} AND deleted_at IS NULL AND state = 'ready'
+        RETURNING ${assetColumns}
+      `
+      if (row) return { kind: 'published' as const, asset: publicAsset(row) }
+
+      const [existing] = await sql`
+        SELECT id FROM media_assets WHERE id = ${assetId} AND project_id = ${projectId} AND deleted_at IS NULL
+      `
+      return { kind: existing ? 'notReady' as const : 'missing' as const }
+    },
+
+    async deleteAsset(projectId: string, assetId: string) {
+      return sql.begin(async transaction => {
+        const [row] = await transaction`
+          UPDATE media_assets SET deleted_at = now()
+          WHERE id = ${assetId} AND project_id = ${projectId} AND deleted_at IS NULL RETURNING id
+        `
+        if (row) {
+          await transaction`
+            INSERT INTO media_jobs (id, asset_id, kind) VALUES (${randomUUID()}, ${assetId}, 'cleanup')
+          `
+          return true
+        }
+
+        const [deleted] = await transaction`
+          SELECT id FROM media_assets WHERE id = ${assetId} AND project_id = ${projectId} AND deleted_at IS NOT NULL
+        `
+        return Boolean(deleted)
+      })
+    },
+  }
+}
+
+export type MediaStore = ReturnType<typeof createMediaStore>

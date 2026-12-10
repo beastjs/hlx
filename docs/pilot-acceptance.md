@@ -1,18 +1,18 @@
 # HLX pilot acceptance
 
-The pilot passes when a developer can follow the quickstart, upload a file, receive a valid `asset.ready` webhook, publish the asset, and play its iframe embed on an external site in Safari and Chrome. The checklist also covers private-media isolation, recovery after failed processing, and deletion. [HLX build plan](build-plan.md)
+The pilot passes when a project member can sign in with Firebase on the Cloudflare staging app and see their Convex projects. A developer can follow the quickstart, upload a file, receive a valid `asset.ready` webhook, publish the asset, and play its iframe embed on an external site in Safari and Chrome. [HLX build plan](build-plan.md)
 
 Assign one agent to each task and one coordinator to integrate the changes. Start with P01. Freeze shared API, event, and storage contracts before splitting implementation work. Agents should return their changes, verification commands and results, and any staging checks that still need to run. The coordinator checks off each task after reviewing its evidence.
 
 | Task | Work | Depends on |
 | --- | --- | --- |
 | P01 | Staging proof and shared contracts | — |
-| P02 | Project and asset API foundation | P01 |
+| P02 | Firebase identity, Convex project access, and media API foundation | P01 |
 | P03 | Resumable upload and job enqueue | P02 |
 | P04 | Transcoding worker | P02 |
 | P05 | Private playback, public embeds, and deletion | P02, P04 |
 | P06 | Webhook delivery | P02 |
-| P07 | Dashboard | P03, P04, P05 |
+| P07 | Dashboard and Cloudflare deployment | P02, P03, P04, P05 |
 | P08 | Quickstart and integrated release checks | P03, P04, P05, P06, P07 |
 
 ## P01 — Staging proof and shared contracts
@@ -25,17 +25,20 @@ The [P01 runbook](p01-spike.md) includes local results and the procedure for sta
 
 **Pass when** the staging flow has reproducible steps and evidence of upload recovery, browser playback, and rendition switching.
 
-## P02 — Project and asset API foundation
+## P02 — Firebase identity, Convex project access, and media API foundation
 
-- [ ] Add persistent projects, project-scoped API keys, uploads, assets, and job and event records. Define the state transitions the upload handler and worker can commit.
+See the [P02 setup and API reference](p02-foundation.md) for configuration and local verification.
+
+- [ ] Configure Convex to verify ID tokens from the environment’s Firebase project. Add profiles, projects, memberships, and preferences. Derive the caller’s identity from the verified token and check current membership for project reads and writes.
+- [ ] Accept Firebase ID tokens from dashboard clients and check project membership in Convex. Keep project-scoped keys for developer integrations. Store media records and job and event state in Postgres using the Convex project ID.
 - [ ] Implement authenticated asset list, detail, publish, and delete requests. Allow publication only for ready assets. Make delete mark the asset unavailable and hand off media cleanup to P05.
 - [ ] Scope lookups and mutations to the caller’s project. Return stable asset IDs and status to API clients and the dashboard.
 
-**Pass when** two staging projects can list and mutate their own test assets, and using one project’s key with the other project’s asset ID cannot read, publish, or delete it.
+**Pass when** two signed-in users can access their own projects in Convex and their own assets through the media API. A caller from the other project is denied through both data paths. A token from a different Firebase project is rejected, and a developer API key cannot read, publish, or delete another project’s asset.
 
 ## P03 — Resumable upload and job enqueue
 
-- [ ] Add an authenticated upload creation endpoint that returns the upload ID, asset ID, and resumable session URL. Provide a browser upload module using UpChunk with progress, interruption recovery, and actionable error states for P07.
+- [ ] Add an authenticated upload creation endpoint that returns the upload ID, asset ID, and resumable session URL. Open browser sessions with the allowed dashboard origin so direct GCS uploads work from the Cloudflare app. Provide an UpChunk module with progress, recovery, and actionable errors for P07.
 - [ ] Validate the finalized object’s identity and size before enqueueing. Keep upload session URLs out of logs and use the object key and generation to deduplicate finalization events.
 - [ ] Persist the upload completion time and transition to `queued` with the job record so a retry can recover a failed handoff.
 
@@ -51,7 +54,7 @@ The [P01 runbook](p01-spike.md) includes local results and the procedure for sta
 
 ## P05 — Private playback, public embeds, and deletion
 
-- [ ] Serve ready assets through the CDN. Issue short-lived private playback access to authorized project members. Scope access to the asset’s master and variant playlists, segments, and poster.
+- [ ] Serve ready assets through the CDN. Issue short-lived private playback access to authorized project members from the deployed dashboard. Verify that the dashboard and private media hosts are same-site when using signed cookies. Scope access to the asset’s master and variant playlists, segments, and poster.
 - [ ] Expose an iframe player for published assets that works on a separate site. Confirm the private storage origin cannot be accessed directly by viewers.
 - [ ] On deletion, stop issuing playback access and handle CDN invalidation or expiry. Document and verify separate deadlines for disabling existing playback URLs and removing stored outputs and source media.
 - [ ] Record player errors and attribute CDN delivery bytes to the owning project. Make both metrics visible to the pilot operator.
@@ -65,16 +68,18 @@ The [P01 runbook](p01-spike.md) includes local results and the procedure for sta
 
 **Pass when** a test receiver verifies both event types, returns a temporary error for one delivery, then receives and handles the retry as the same event.
 
-## P07 — Dashboard
+## P07 — Dashboard and Cloudflare deployment
 
-- [ ] Build project navigation, asset list, upload progress, and asset detail using the existing Beast and Octane stack.
+- [ ] Wire Firebase sign-in and sign-out into Beast and Octane. Use the Convex JavaScript client for the signed-in user’s profile and projects. Refresh ID tokens when needed and clear private state on sign-out.
+- [ ] Build project navigation, asset list, upload progress, and asset detail. Pass Firebase ID tokens to the media API for authenticated actions.
 - [ ] Show current processing state, a failure reason when applicable, a private preview for ready assets, and a copyable iframe snippet after publication. Connect publish and delete actions to the API.
+- [ ] Configure Wrangler to serve the Rsbuild `dist/` directory as Workers Static Assets with SPA routing. Deploy the staging build with the matching Firebase web config, Convex URL, and media API origin. Verify API CORS and the Firebase authorized domain settings for the selected sign-in method.
 
-**Pass when** a project member can upload, inspect progress, preview, publish, copy the embed, and delete from the dashboard, and can tell what happened when an input fails.
+**Pass when** a project member can sign in on the deployed dashboard, refresh a project deep link, upload, inspect progress, preview, publish, copy the embed, and delete. An invalid input shows a failure reason. Signing out clears the private project view and access to its actions.
 
 ## P08 — Quickstart and integrated release checks
 
-- [ ] Write a copyable quickstart covering API credentials, webhook setup and signature verification, upload creation and transfer, publication, and embedding. Run it with a fresh staging project and an independent host page.
+- [ ] Write a copyable quickstart covering dashboard sign-in, API credentials, webhook setup and signature verification, upload creation and transfer, publication, and embedding. Run it on the Cloudflare staging app with a fresh project and an independent host page.
 - [ ] Run `bun run check` and the backend verification commands added by the implementation agents. Record the build or revision, staging environment, browser versions, asset and event IDs, and observed results without including access tokens or session URLs.
 - [ ] Surface time from upload completion to asset readiness using the recorded timestamps. Run the release checklist below and save evidence links where the coordinator can access them.
 
@@ -82,6 +87,7 @@ The [P01 runbook](p01-spike.md) includes local results and the procedure for sta
 
 ## Release checklist
 
+- [ ] From the Wrangler-deployed dashboard, a Firebase user can sign in, see their Convex projects, and reload a protected deep link. A token expired during use is refreshed, and signing out clears the protected view. Another project’s data is inaccessible in Convex and through the media API.
 - [ ] A fresh project completes the quickstart and plays a published embed on an external page in Safari and Chrome. The player starts, seeks, and switches renditions.
 - [ ] An interrupted upload recovers, repeated finalization does not duplicate work, and a terminated worker recovers with one published output set.
 - [ ] The receiver verifies `asset.ready` and `asset.failed`, and deduplicates a retried delivery by event ID.

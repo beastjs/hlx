@@ -15,6 +15,9 @@ bun run dev
 The frontend opens at `http://127.0.0.1:3000`. Run the spike API alongside it
 to upload an MP4 and preview the HLS output. [P01 setup and API contracts](docs/p01-spike.md)
 
+The pilot media API runs separately with Firebase, Convex, and Postgres.
+[P02 setup and API reference](docs/p02-foundation.md)
+
 The upload page is in `src/App.btsx`. The Beast bundler adapter compiles it
 into TSRX and Octane produces the browser module.
 

@@ -1,0 +1,53 @@
+# P02 identity and media API
+
+Firebase issues the dashboard’s ID tokens. Convex stores the profiles, projects, and memberships. The media API verifies the Firebase token and checks membership in Convex before accessing the project’s media records in Postgres. Developer keys carry their own project scope. Only project owners can issue or revoke keys, and the raw key is returned once at issuance.
+
+## Configure the services
+
+Set `FIREBASE_PROJECT_ID` on the intended Convex deployment to the project ID used by the Firebase Auth web app. Use the same Firebase project ID in the media API’s environment. The API needs these additional values.
+
+| Variable | Purpose |
+| --- | --- |
+| `CONVEX_URL` | URL of the Convex deployment that owns project membership. |
+| `HLX_MEDIA_DATABASE_URL` | Postgres connection string for media records, jobs, and events. |
+| `HLX_APP_ORIGIN` | Dashboard origin allowed by API CORS and used to construct embed URLs. |
+| `HLX_MEDIA_HOST` | API bind address, defaults to `127.0.0.1`. |
+| `HLX_MEDIA_PORT` | API port, defaults to `3050`. |
+
+Apply the initial migration once to the pilot media database, then start the API.
+
+```sh
+psql "$HLX_MEDIA_DATABASE_URL" --set ON_ERROR_STOP=1 --single-transaction \
+  --file media/migrations/001_media.sql
+bun run media:server
+```
+
+Use the Convex operator function `projects:create` with `name` and `ownerFirebaseUid` to create the project and its first membership. Use `projects:addMember` with `projectId` and `firebaseUid` to invite an existing Firebase user. `projects:removeMember` takes `projectId` and the Convex `userId`. These are internal functions for administrative use. Signed-in clients can read their profile with `users:viewer` and list their projects with `projects:list`.
+
+## Media endpoints
+
+Send `Authorization: Bearer <credential>` with each request. Dashboard requests use a Firebase ID token and the `projectId` query parameter. Developer requests use an HLX API key and can omit `projectId` because the key determines their project.
+
+| Endpoint | Behavior |
+| --- | --- |
+| `GET /v1/assets` | Lists up to 50 active assets. Use `nextCursor` as the next request’s `after` parameter. |
+| `GET /v1/assets/{assetId}` | Returns the asset’s processing state and playback fields. |
+| `POST /v1/assets/{assetId}/publish` | Assigns a playback ID to a ready asset. Repeated requests return the same playback ID and embed URL. |
+| `DELETE /v1/assets/{assetId}` | Marks the asset deleted and queues one cleanup job in the same transaction. |
+| `POST /v1/api-keys` | Issues a key for the signed-in project owner and returns its ID and token. |
+| `DELETE /v1/api-keys/{keyId}` | Revokes a key within the signed-in owner’s project. |
+
+P03 connects resumable uploads to this service. P05 supplies the public embed route and consumes queued cleanup jobs. The local P01 spike is available for upload-to-playback checks during that work.
+
+## Verification
+
+```sh
+bun run test:convex
+HLX_MEDIA_TEST_DB_URL=postgres://localhost/hlx_test bun run test:media
+```
+
+Use a disposable Postgres database for the integration suite. It creates and removes a temporary schema. The tests cover Convex membership and profile ownership, Firebase token audience validation, cross-project asset access with either credential type, API-key revocation, repeat publication, and deletion that queues one cleanup job.
+
+Local verification passed against an isolated Convex backend and PostgreSQL 18. The media API also started against the migrated database and rejected an anonymous asset request. `bun run check` passed.
+
+For staging, use genuine Firebase credentials from the configured project, two provisioned users with different project memberships, and a Postgres database with the migration applied. Check the full token path from Firebase through Convex to the media API. [Pilot acceptance checklist](pilot-acceptance.md)
