@@ -85,7 +85,7 @@ export function createMediaStore(sql: SQL, appOrigin: string) {
           await transaction`UPDATE media_assets SET state = 'failed', failure_reason = 'Uploaded file size did not match the request.' WHERE id = ${upload.assetId}`
           const eventId = randomUUID()
           const payload = { id: eventId, type: 'asset.failed', createdAt: new Date().toISOString(), data: { assetId: upload.assetId, status: 'failed' } }
-          await transaction`INSERT INTO media_events (id, asset_id, type, payload) VALUES (${eventId}, ${upload.assetId}, 'asset.failed', ${JSON.stringify(payload)}::jsonb)`
+          await transaction`INSERT INTO media_events (id, asset_id, type, payload) VALUES (${eventId}, ${upload.assetId}, 'asset.failed', ${JSON.stringify(payload)}::text::jsonb)`
           return
         }
 

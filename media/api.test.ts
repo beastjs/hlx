@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { file, Glob, serve, spawn, SQL, which, type Server } from 'bun'
-import { randomUUID } from 'node:crypto'
+import { createHmac, randomUUID } from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -11,6 +11,7 @@ import { createIngest } from './ingest'
 import { createJobStore } from './jobs'
 import { processCleanup, processTranscode } from './worker'
 import { createPlayback } from './playback'
+import { configureWebhook, deliverWebhook } from './webhooks'
 
 const databaseUrl = process.env.HLX_MEDIA_TEST_DB_URL
 const appOrigin = 'https://app.example.test'
@@ -297,5 +298,36 @@ describe.skipIf(!databaseUrl)('Postgres media API', () => {
       async delete(_bucket, key) { outputObjects.delete(key) },
     }, 'outputs')
     expect(outputObjects.has(`${prefix}master.m3u8`)).toBe(false)
+  })
+
+  test('signs both webhook events and retries with the same payload', async () => {
+    const secret = 'fixture-webhook-secret-with-enough-length'
+    const projectId = 'webhook-project'
+    await configureWebhook(db!, projectId, 'https://receiver.example.test/hlx', secret)
+    for (const type of ['asset.ready', 'asset.failed']) {
+      const assetId = randomUUID()
+      const id = randomUUID()
+      const payload = { id, type, createdAt: new Date().toISOString(), data: { assetId, status: type.split('.')[1] } }
+      await db!`INSERT INTO media_assets (id, project_id) VALUES (${assetId}, ${projectId})`
+      await db!`INSERT INTO media_events (id, asset_id, type, payload) VALUES (${id}, ${assetId}, ${type}, ${JSON.stringify(payload)}::text::jsonb)`
+    }
+    const bodies: string[] = []
+    const send = (async (url, options) => {
+      expect(url).toBe('https://receiver.example.test/hlx')
+      const body = options?.body as string
+      const [timestamp, signature] = new Headers(options?.headers).get('HLX-Signature')!.split(',')
+      const expected = createHmac('sha256', secret).update(`${timestamp.slice(2)}.${body}`).digest('hex')
+      expect(signature).toBe(`v1=${expected}`)
+      bodies.push(body)
+      return new Response(null, { status: bodies.length === 1 ? 503 : 204 })
+    }) as typeof fetch
+    expect(await deliverWebhook(db!, send)).toBe(true)
+    expect(await deliverWebhook(db!, send)).toBe(true)
+    await db!`UPDATE media_webhook_deliveries SET available_at = now() WHERE state = 'pending'`
+    expect(await deliverWebhook(db!, send)).toBe(true)
+    expect(await deliverWebhook(db!, send)).toBe(false)
+    expect(bodies[2]).toBe(bodies[0])
+    expect(new Set(bodies.map(body => JSON.parse(body).type))).toEqual(new Set(['asset.ready', 'asset.failed']))
+    expect(await db!`SELECT event_id FROM media_webhook_attempts`).toHaveLength(3)
   })
 })

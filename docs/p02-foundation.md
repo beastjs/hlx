@@ -20,11 +20,12 @@ Set `FIREBASE_PROJECT_ID` on the intended Convex deployment to the project ID us
 | `HLX_MEDIA_HOST` | API bind address, defaults to `127.0.0.1`. |
 | `HLX_MEDIA_PORT` | API port, defaults to `3050`. |
 
-Apply the initial migration once to the pilot media database, then start the API.
+Apply each new SQL migration once in filename order to the pilot media database, then start the API.
 
 ```sh
-psql "$HLX_MEDIA_DATABASE_URL" --set ON_ERROR_STOP=1 --single-transaction \
-  --file media/migrations/001_media.sql
+for migration in media/migrations/*.sql; do
+  psql "$HLX_MEDIA_DATABASE_URL" --set ON_ERROR_STOP=1 --single-transaction --file "$migration" || break
+done
 bun run media:server
 ```
 
@@ -51,6 +52,12 @@ Run `bun run media:worker` with Postgres and the output bucket configured. The w
 `POST /v1/assets/{assetId}/playback` returns a short-lived private manifest and poster URL. `GET /v1/playbacks/{playbackId}` resolves a published embed. The gateway authorizes every private resource and marks it `no-store`. Public delivery returns `s-maxage=60, must-revalidate`. The CDN must honor those headers and disable stale serving on media routes. On deletion, the origin declines every old URL immediately. Allow up to 60 seconds for already cached public bytes, and verify the bound on the staging CDN. The worker polls for cleanup every second when idle and retries transient errors. Inspect failed cleanup jobs to track files that need operator attention.
 
 The `media_playback_daily` table records media bytes sent by the origin and reported dashboard player errors by project. CDN cache hits require CDN request logs. Join the public playback ID from the logged path to `media_assets.playback_id` to attribute those bytes.
+
+## Webhook delivery
+
+With `HLX_MEDIA_DATABASE_URL`, `HLX_WEBHOOK_PROJECT_ID`, `HLX_WEBHOOK_URL`, and `HLX_WEBHOOK_SECRET` available to the operator's shell, run `bun run media:webhooks configure`. Use a trusted HTTPS endpoint for the project. Then run `bun run media:webhooks` as a separate delivery process.
+
+The receiver verifies `HLX-Signature` by recomputing HMAC-SHA256 on `<unix seconds>.<raw body>`. Compare the hex digest to `v1` using a constant-time comparison, reject stale timestamps, and deduplicate on the JSON body's event ID. Transient failures retry with the same event body. `media_webhook_attempts` records outcomes and response status for each attempt.
 
 ## Verification
 

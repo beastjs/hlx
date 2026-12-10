@@ -78,7 +78,7 @@ export function createJobStore(sql: SQL) {
         const type = `asset.${result.state}`
         const payload = { id, type, createdAt: new Date().toISOString(), data: { assetId: job.assetId, status: result.state } }
         await tx`INSERT INTO media_events (id, asset_id, type, payload)
-          VALUES (${id}, ${job.assetId}, ${type}, ${JSON.stringify(payload)}::jsonb)`
+          VALUES (${id}, ${job.assetId}, ${type}, ${JSON.stringify(payload)}::text::jsonb)`
         await tx`UPDATE media_jobs SET state = ${result.state === 'ready' ? 'done' : 'failed'}, lease_expires_at = NULL WHERE id = ${job.id}`
         return true
       })
