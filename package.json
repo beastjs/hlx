@@ -1,0 +1,37 @@
+{
+  "name": "hlx",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "rsbuild dev",
+    "build": "rsbuild build",
+    "preview": "rsbuild preview",
+    "typecheck": "tsrx-tsc --noEmit",
+    "check": "bun run typecheck && bun run build",
+    "icons:build": "bun scripts/build-icons.ts --svg src/lib/icons/svg --out src/lib/icons/icons.ts",
+    "icons:check": "bun scripts/build-icons.ts --svg src/lib/icons/svg --out src/lib/icons/icons.ts --check",
+    "icons:unused": "bun scripts/build-icons.ts --svg src/lib/icons/svg --out src/lib/icons/icons.ts --check --unused src"
+  },
+  "dependencies": {
+    "beast-tsrx": "0.33.0",
+    "clsx": "^2.1.1",
+    "octane": "0.33.0",
+    "tailwind-merge": "^3.6.0",
+    "@octanejs/base-ui": "0.2.3"
+  },
+  "devDependencies": {
+    "@beastjs/cli": "latest",
+    "@beastjs/devtools": "latest",
+    "@beastjs/page-builder": "latest",
+    "@octanejs/rsbuild-plugin": "0.3.1",
+    "@rsbuild/core": "^2.2.2",
+    "@rsbuild/plugin-tailwindcss": "^2.0.3",
+    "@tsrx/oxc": "0.24.0",
+    "@tsrx/typescript-plugin": "0.7.28",
+    "@types/node": "^26.2.0",
+    "svgo": "^4.1.0",
+    "tailwindcss": "^4.3.3",
+    "typescript": "^5.9.3"
+  }
+}
