@@ -1,0 +1,149 @@
+import { ConvexError, v } from 'convex/values'
+import { internalMutation, internalQuery } from './_generated/server'
+import { assetId, assetView, getAsset, jobForAsset, projectAsset, projectId, publicAsset, queueMediaJob } from './mediaModel'
+
+const output = v.union(v.object({ prefix: v.string(), projectId }), v.null())
+const pageSize = 50
+
+export const privateOutput = internalQuery({
+  args: { assetId, projectId: v.optional(projectId) },
+  returns: output,
+  handler: async ({ db }, args) => {
+    const asset = await getAsset(db, args.assetId)
+    if (!asset || asset.deletedAt !== null || asset.state !== 'ready' || !asset.outputPrefix ||
+        (args.projectId && asset.projectId !== args.projectId)) return null
+    return { prefix: asset.outputPrefix, projectId: asset.projectId }
+  },
+})
+
+export const publicOutput = internalQuery({
+  args: { playbackId: v.string() },
+  returns: output,
+  handler: async ({ db }, { playbackId }) => {
+    const asset = await db.query('mediaAssets').withIndex('by_playback_id', index => index.eq('playbackId', playbackId)).unique()
+    return asset?.state === 'ready' && asset.deletedAt === null && asset.outputPrefix
+      ? { prefix: asset.outputPrefix, projectId: asset.projectId }
+      : null
+  },
+})
+
+export const recordPlayback = internalMutation({
+  args: { projectId, bytes: v.number(), errors: v.number() },
+  returns: v.null(),
+  handler: async ({ db }, { projectId, bytes, errors }) => {
+    if (!Number.isSafeInteger(bytes) || bytes < 0 || !Number.isSafeInteger(errors) || errors < 0) {
+      throw new ConvexError('Invalid playback counters.')
+    }
+    const day = new Date().toISOString().slice(0, 10)
+    const current = await db.query('mediaPlaybackDaily').withIndex('by_project_and_day', index => index.eq('projectId', projectId).eq('day', day)).unique()
+    if (current) await db.patch('mediaPlaybackDaily', current._id, { bytes: current.bytes + bytes, errors: current.errors + errors })
+    else await db.insert('mediaPlaybackDaily', { projectId, day, bytes, errors })
+    return null
+  },
+})
+
+export const listAssets = internalQuery({
+  args: { projectId, after: v.union(v.string(), v.null()) },
+  returns: v.union(v.object({ data: v.array(publicAsset), nextCursor: v.union(v.string(), v.null()) }), v.null()),
+  handler: async ({ db }, { projectId, after }) => {
+    const maxRows = pageSize + 1
+    const rows = []
+    if (after) {
+      const cursor = await projectAsset(db, projectId, after)
+      if (!cursor) return null
+
+      // Assets created in the same millisecond use their public IDs as a stable tiebreaker.
+      rows.push(...await db.query('mediaAssets').withIndex('by_project_and_deleted_and_created_and_asset', index =>
+        index.eq('projectId', projectId).eq('deletedAt', null).eq('createdAt', cursor.createdAt).lt('assetId', after),
+      ).order('desc').take(maxRows))
+      if (rows.length < maxRows) {
+        rows.push(...await db.query('mediaAssets').withIndex('by_project_and_deleted_and_created_and_asset', index =>
+          index.eq('projectId', projectId).eq('deletedAt', null).lt('createdAt', cursor.createdAt),
+        ).order('desc').take(maxRows - rows.length))
+      }
+    } else {
+      rows.push(...await db.query('mediaAssets').withIndex('by_project_and_deleted_and_created_and_asset', index =>
+        index.eq('projectId', projectId).eq('deletedAt', null),
+      ).order('desc').take(maxRows))
+    }
+    const data = rows.slice(0, pageSize).map(assetView)
+    return { data, nextCursor: rows.length > pageSize ? data.at(-1)!.id : null }
+  },
+})
+
+export const assetById = internalQuery({
+  args: { projectId, assetId },
+  returns: v.union(publicAsset, v.null()),
+  handler: async ({ db }, { projectId, assetId }) => {
+    const asset = await projectAsset(db, projectId, assetId)
+    return asset?.deletedAt === null ? assetView(asset) : null
+  },
+})
+
+export const publishAsset = internalMutation({
+  args: { projectId, assetId, playbackId: v.string() },
+  returns: v.union(v.object({ kind: v.literal('published'), asset: publicAsset }), v.object({ kind: v.literal('missing') }), v.object({ kind: v.literal('notReady') })),
+  handler: async ({ db }, { projectId, assetId, playbackId }) => {
+    const asset = await projectAsset(db, projectId, assetId)
+    if (!asset || asset.deletedAt !== null) return { kind: 'missing' } as const
+    if (asset.state !== 'ready') return { kind: 'notReady' } as const
+    if (asset.playbackId) return { kind: 'published', asset: assetView(asset) } as const
+
+    const existing = await db.query('mediaAssets').withIndex('by_playback_id', index => index.eq('playbackId', playbackId)).unique()
+    if (existing) throw new ConvexError('Duplicate playback ID.')
+    await db.patch('mediaAssets', asset._id, { playbackId })
+    return { kind: 'published', asset: assetView({ ...asset, playbackId }) } as const
+  },
+})
+
+export const deleteAsset = internalMutation({
+  args: { projectId, assetId, jobId: v.string() },
+  returns: v.boolean(),
+  handler: async (ctx, { projectId, assetId, jobId }) => {
+    const asset = await projectAsset(ctx.db, projectId, assetId)
+    if (!asset) return false
+    if (asset.deletedAt !== null) return true
+
+    const now = Date.now()
+    const transcode = await jobForAsset(ctx.db, assetId, 'transcode')
+    const cleanupAt = transcode?.state === 'running' ? Math.max(now, transcode.availableAt) : now
+    if (transcode?.state === 'queued') await ctx.db.patch('mediaJobs', transcode._id, { state: 'done' })
+    await ctx.db.patch('mediaAssets', asset._id, { deletedAt: now })
+    await queueMediaJob(ctx, jobId, assetId, 'cleanup', cleanupAt)
+    return true
+  },
+})
+
+export const resolveKey = internalQuery({
+  args: { tokenHash: v.string() },
+  returns: v.union(projectId, v.null()),
+  handler: async ({ db }, { tokenHash }) => {
+    const key = await db.query('mediaApiKeys').withIndex('by_token_hash', index => index.eq('tokenHash', tokenHash)).unique()
+    return key && key.revokedAt === undefined ? key.projectId : null
+  },
+})
+
+export const issueKey = internalMutation({
+  args: { projectId, keyId: v.string(), tokenHash: v.string() },
+  returns: v.null(),
+  handler: async ({ db }, fields) => {
+    const existing = await db.query('mediaApiKeys').withIndex('by_key_id', index => index.eq('keyId', fields.keyId)).unique()
+    if (existing?.projectId === fields.projectId && existing.tokenHash === fields.tokenHash) return null
+    const sameToken = await db.query('mediaApiKeys').withIndex('by_token_hash', index => index.eq('tokenHash', fields.tokenHash)).unique()
+    if (existing || sameToken) throw new ConvexError('Duplicate API key.')
+    if (!await db.get('projects', fields.projectId)) throw new ConvexError('Project not found.')
+    await db.insert('mediaApiKeys', fields)
+    return null
+  },
+})
+
+export const revokeKey = internalMutation({
+  args: { projectId, keyId: v.string() },
+  returns: v.boolean(),
+  handler: async ({ db }, { projectId, keyId }) => {
+    const key = await db.query('mediaApiKeys').withIndex('by_key_id', index => index.eq('keyId', keyId)).unique()
+    if (key?.projectId !== projectId) return false
+    if (key.revokedAt === undefined) await db.patch('mediaApiKeys', key._id, { revokedAt: Date.now() })
+    return true
+  },
+})

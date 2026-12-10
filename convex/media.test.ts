@@ -1,0 +1,141 @@
+/// <reference types="vite/client" />
+
+import { convexTest } from 'convex-test'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { internal } from './_generated/api'
+import schema from './schema'
+
+const modules = import.meta.glob(['./**/*.ts', '!./**/*.test.ts'])
+const serviceToken = 'test-only-media-service-token-32-characters'
+const source = { bucket: 'sources', objectKey: 'project/video.mp4' }
+const uploadAuth = { uploadId: 'upload-1', tokenHash: 'upload-token-hash' }
+const payload = { assetId: 'asset-1', ...uploadAuth, ...source, multipartId: 'multipart-1', sizeBytes: 10 }
+const firstPart = { ...uploadAuth, offset: 0, size: 6, partNumber: 1 }
+const secondPart = { ...uploadAuth, offset: 6, size: 4, partNumber: 2 }
+const finish = { ...source, generation: 'version-1', size: payload.sizeBytes, jobId: 'transcode-1', eventId: 'upload-failed-1' }
+
+beforeEach(() => {
+  vi.stubEnv('FIREBASE_PROJECT_ID', 'hlx-media-test')
+  vi.stubEnv('HLX_MEDIA_SERVICE_TOKEN', serviceToken)
+})
+afterEach(() => {
+  vi.unstubAllEnvs()
+  vi.useRealTimers()
+})
+
+async function setup() {
+  const t = convexTest(schema, modules)
+  const projectId = await t.mutation(internal.projects.create, { name: 'Project', ownerFirebaseUid: 'owner' })
+  await t.mutation(internal.mediaUploads.createUpload, { projectId, ...payload })
+  return { t, projectId }
+}
+
+async function recordFirstPart(t: Awaited<ReturnType<typeof setup>>['t']) {
+  await t.mutation(internal.mediaUploads.preparePart, { ...firstPart, digest: 'a'.repeat(64) })
+  return t.mutation(internal.mediaUploads.recordPart, { ...firstPart, etag: 'etag1' })
+}
+
+async function recordSecondPart(t: Awaited<ReturnType<typeof setup>>['t']) {
+  await t.mutation(internal.mediaUploads.preparePart, { ...secondPart, digest: 'b'.repeat(64) })
+  return t.mutation(internal.mediaUploads.recordPart, { ...secondPart, etag: 'etag2' })
+}
+
+test('multipart receipts bind bytes to a part and finalized uploads enqueue once', async () => {
+  const { t, projectId } = await setup()
+  expect(await t.query(internal.mediaJobs.hasPending, {})).toBe(false)
+  const valid = { ...firstPart, digest: 'a'.repeat(64) }
+  expect(await t.mutation(internal.mediaUploads.preparePart, { ...valid, tokenHash: 'wrong' })).toEqual({ kind: 'missing' })
+  expect(await t.mutation(internal.mediaUploads.preparePart, valid)).toEqual({ kind: 'accepted' })
+  expect(await t.mutation(internal.mediaUploads.preparePart, valid)).toEqual({ kind: 'accepted' })
+  expect(await t.mutation(internal.mediaUploads.preparePart, { ...valid, digest: 'c'.repeat(64) })).toEqual({ kind: 'conflict' })
+  expect(await t.mutation(internal.mediaUploads.recordPart, { ...firstPart, etag: 'etag1' })).toBe(6)
+  expect(await t.mutation(internal.mediaUploads.preparePart, valid)).toEqual({ kind: 'stored', nextOffset: 6 })
+  expect(await t.mutation(internal.mediaUploads.preparePart, { ...valid, digest: 'c'.repeat(64) })).toEqual({ kind: 'conflict' })
+  expect(await t.query(internal.mediaUploads.getUploadParts, uploadAuth)).toBeNull()
+  await t.mutation(internal.mediaUploads.finishUpload, finish)
+  expect(await t.query(internal.mediaUploads.awaitingUpload, source)).toBe(true)
+
+  expect(await recordSecondPart(t)).toBe(payload.sizeBytes)
+  expect(await t.query(internal.mediaUploads.getUploadParts, uploadAuth)).toEqual([
+    { partNumber: 1, etag: 'etag1' }, { partNumber: 2, etag: 'etag2' },
+  ])
+  await t.mutation(internal.mediaUploads.finishUpload, finish)
+  expect(await t.query(internal.mediaJobs.hasPending, {})).toBe(true)
+  await t.mutation(internal.mediaUploads.finishUpload, { ...finish, jobId: 'duplicate-job' })
+  expect(await t.query(internal.mediaUploads.getUpload, uploadAuth)).toMatchObject({ completed: true, nextOffset: payload.sizeBytes })
+  expect(await t.query(internal.mediaAssets.assetById, { projectId, assetId: payload.assetId })).toMatchObject({ state: 'queued' })
+  const job = await t.mutation(internal.mediaJobs.claimJob, { kind: 'transcode' })
+  expect(job).toMatchObject({ id: finish.jobId, generation: finish.generation, assetId: payload.assetId, attempt: 1 })
+  expect(await t.mutation(internal.mediaJobs.claimJob, { kind: 'transcode' })).toBeNull()
+})
+
+test('expired attempts are fenced and publishing, deletion and webhooks keep their state', async () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(new Date('2026-12-11T00:00:00Z'))
+  const { t, projectId } = await setup()
+  const otherProject = await t.mutation(internal.projects.create, { name: 'Other', ownerFirebaseUid: 'other' })
+  await t.mutation(internal.mediaWebhooks.configureWebhook, { projectId, url: 'https://example.invalid/webhook', secret: serviceToken })
+  await recordFirstPart(t)
+  await recordSecondPart(t)
+  await t.mutation(internal.mediaUploads.finishUpload, finish)
+  const first = await t.mutation(internal.mediaJobs.claimJob, { kind: 'transcode' })
+  expect(first?.attempt).toBe(1)
+  vi.setSystemTime(new Date('2026-12-11T00:00:46Z'))
+  const second = await t.mutation(internal.mediaJobs.claimJob, { kind: 'transcode' })
+  expect(second?.attempt).toBe(2)
+  const complete = { jobId: finish.jobId, attempt: 2, result: { state: 'ready' as const, prefix: 'output/' }, eventId: 'ready-event' }
+  expect(await t.mutation(internal.mediaJobs.finishTranscode, { ...complete, attempt: 1 })).toBe(false)
+  expect(await t.mutation(internal.mediaJobs.finishTranscode, complete)).toBe(true)
+  expect(await t.mutation(internal.mediaJobs.finishTranscode, complete)).toBe(true)
+
+  const delivery = await t.mutation(internal.mediaWebhooks.claimWebhook, {})
+  expect(delivery).toMatchObject({ eventId: 'ready-event', attempt: 1 })
+  expect(await t.mutation(internal.mediaWebhooks.finishWebhook, { eventId: 'ready-event', attempt: 1, status: 503, outcome: 'retry' })).toBe(true)
+  expect(await t.mutation(internal.mediaWebhooks.claimWebhook, {})).toBeNull()
+  vi.setSystemTime(new Date('2026-12-11T00:00:57Z'))
+  const retry = await t.mutation(internal.mediaWebhooks.claimWebhook, {})
+  expect(retry).toMatchObject({ eventId: delivery?.eventId, attempt: 2, body: delivery?.body })
+  expect(await t.query(internal.mediaJobs.hasPending, {})).toBe(true)
+  await t.mutation(internal.mediaWebhooks.finishWebhook, { eventId: 'ready-event', attempt: 2, status: 204, outcome: 'delivered' })
+  expect(await t.query(internal.mediaJobs.hasPending, {})).toBe(false)
+
+  const publish = { projectId, assetId: payload.assetId, playbackId: 'public-playback' }
+  expect(await t.mutation(internal.mediaAssets.publishAsset, { ...publish, projectId: otherProject })).toEqual({ kind: 'missing' })
+  expect(await t.mutation(internal.mediaAssets.publishAsset, publish)).toMatchObject({ kind: 'published' })
+  expect(await t.query(internal.mediaAssets.publicOutput, { playbackId: publish.playbackId })).toEqual({ prefix: 'output/', projectId })
+  expect(await t.query(internal.mediaAssets.listAssets, { projectId: otherProject, after: null })).toEqual({ data: [], nextCursor: null })
+  await t.mutation(internal.mediaAssets.deleteAsset, { projectId, assetId: payload.assetId, jobId: 'cleanup' })
+  await t.mutation(internal.mediaAssets.deleteAsset, { projectId, assetId: payload.assetId, jobId: 'duplicate-cleanup' })
+  expect(await t.query(internal.mediaAssets.publicOutput, { playbackId: publish.playbackId })).toBeNull()
+  expect(await t.mutation(internal.mediaJobs.claimJob, { kind: 'cleanup' })).toMatchObject({ id: 'cleanup', multipartId: payload.multipartId })
+  expect(await t.mutation(internal.mediaJobs.claimJob, { kind: 'cleanup' })).toBeNull()
+})
+
+test('a finalized source with the wrong byte count records a stable failure without queuing transcode', async () => {
+  const { t, projectId } = await setup()
+  await t.mutation(internal.mediaWebhooks.configureWebhook, { projectId, url: 'https://example.invalid/webhook', secret: serviceToken })
+  await recordFirstPart(t)
+  await recordSecondPart(t)
+  await t.mutation(internal.mediaUploads.finishUpload, { ...finish, size: payload.sizeBytes + 1 })
+  await t.mutation(internal.mediaUploads.finishUpload, finish)
+  const asset = await t.query(internal.mediaAssets.assetById, { projectId, assetId: payload.assetId })
+  expect(asset).toMatchObject({ state: 'failed', failureReason: 'Uploaded file size did not match the request.' })
+  expect(await t.mutation(internal.mediaJobs.claimJob, { kind: 'transcode' })).toBeNull()
+  const delivery = await t.mutation(internal.mediaWebhooks.claimWebhook, {})
+  expect(delivery?.eventId).toBe(finish.eventId)
+  expect(JSON.parse(delivery!.body)).toMatchObject({ type: 'asset.failed', data: { status: 'failed', assetId: payload.assetId } })
+})
+
+test('HTTP store requires a service bearer token and uses a fixed allowlist', async () => {
+  const { t } = await setup()
+  const request = (op: string, token?: string) => t.fetch('/media/store', {
+    method: 'POST', headers: token ? { Authorization: `Bearer ${token}` } : {},
+    body: JSON.stringify({ op, args: source }),
+  })
+  expect((await request('awaitingUpload')).status).toBe(401)
+  expect((await request('awaitingUpload', 'wrong')).status).toBe(401)
+  expect((await request('projects:create', serviceToken)).status).toBe(400)
+  const accepted = await request('awaitingUpload', serviceToken)
+  expect(accepted.status).toBe(200)
+  expect(await accepted.json()).toBe(true)
+})

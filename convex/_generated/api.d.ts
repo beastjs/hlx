@@ -13,7 +13,13 @@ import type {
   FilterApi,
   FunctionReference,
 } from "convex/server";
+import type * as http from "../http.js";
 import type * as identity from "../identity.js";
+import type * as mediaAssets from "../mediaAssets.js";
+import type * as mediaJobs from "../mediaJobs.js";
+import type * as mediaModel from "../mediaModel.js";
+import type * as mediaUploads from "../mediaUploads.js";
+import type * as mediaWebhooks from "../mediaWebhooks.js";
 import type * as projects from "../projects.js";
 import type * as users from "../users.js";
 
@@ -26,7 +32,13 @@ import type * as users from "../users.js";
  * ```
  */
 declare const fullApi: ApiFromModules<{
+  http: typeof http;
   identity: typeof identity;
+  mediaAssets: typeof mediaAssets;
+  mediaJobs: typeof mediaJobs;
+  mediaModel: typeof mediaModel;
+  mediaUploads: typeof mediaUploads;
+  mediaWebhooks: typeof mediaWebhooks;
   projects: typeof projects;
   users: typeof users;
 }>;

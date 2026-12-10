@@ -3,6 +3,13 @@ import { v } from 'convex/values'
 
 export const projectRole = v.union(v.literal('owner'), v.literal('member'))
 export const theme = v.union(v.literal('system'), v.literal('light'), v.literal('dark'))
+export const assetState = v.union(v.literal('awaiting_upload'), v.literal('queued'), v.literal('processing'), v.literal('ready'), v.literal('failed'))
+export const jobKind = v.union(v.literal('transcode'), v.literal('cleanup'))
+export const webhookOutcome = v.union(v.literal('delivered'), v.literal('retry'), v.literal('failed'))
+const jobState = v.union(v.literal('queued'), v.literal('running'), v.literal('done'), v.literal('failed'))
+const deliveryState = v.union(v.literal('pending'), v.literal('sending'), v.literal('delivered'), v.literal('failed'))
+const eventType = v.union(v.literal('asset.ready'), v.literal('asset.failed'))
+const partBinding = v.object({ offset: v.number(), size: v.number(), partNumber: v.number(), digest: v.string() })
 
 export default defineSchema({
   users: defineTable({
@@ -19,4 +26,89 @@ export default defineSchema({
     userId: v.id('users'),
     role: projectRole,
   }).index('by_user_and_project', ['userId', 'projectId']),
+  mediaAssets: defineTable({
+    assetId: v.string(),
+    projectId: v.id('projects'),
+    state: assetState,
+    createdAt: v.number(),
+    deletedAt: v.union(v.number(), v.null()),
+    playbackId: v.optional(v.string()),
+    outputPrefix: v.optional(v.string()),
+    failureReason: v.optional(v.string()),
+    readyAt: v.optional(v.number()),
+  }).index('by_asset_id', ['assetId'])
+    .index('by_playback_id', ['playbackId'])
+    .index('by_project_and_deleted_and_created_and_asset', ['projectId', 'deletedAt', 'createdAt', 'assetId']),
+  mediaUploads: defineTable({
+    uploadId: v.string(),
+    assetId: v.string(),
+    bucket: v.string(),
+    objectKey: v.string(),
+    sizeBytes: v.number(),
+    multipartId: v.string(),
+    tokenHash: v.string(),
+    nextOffset: v.number(),
+    partsRecorded: v.number(),
+    pending: v.optional(partBinding),
+    generation: v.optional(v.string()),
+    completedAt: v.optional(v.number()),
+  }).index('by_upload_id', ['uploadId'])
+    .index('by_asset_id', ['assetId'])
+    .index('by_bucket_and_object_key', ['bucket', 'objectKey']),
+  mediaParts: defineTable({
+    uploadId: v.string(),
+    offset: v.number(),
+    size: v.number(),
+    partNumber: v.number(),
+    digest: v.string(),
+    etag: v.string(),
+  }).index('by_upload_and_number', ['uploadId', 'partNumber']),
+  mediaApiKeys: defineTable({
+    keyId: v.string(),
+    projectId: v.id('projects'),
+    tokenHash: v.string(),
+    revokedAt: v.optional(v.number()),
+  }).index('by_key_id', ['keyId'])
+    .index('by_token_hash', ['tokenHash']),
+  mediaJobs: defineTable({
+    jobId: v.string(),
+    assetId: v.string(),
+    kind: jobKind,
+    state: jobState,
+    attempts: v.number(),
+    availableAt: v.number(),
+  }).index('by_job_id', ['jobId'])
+    .index('by_asset_and_kind', ['assetId', 'kind'])
+    .index('by_kind_and_state_and_available', ['kind', 'state', 'availableAt']),
+  mediaEvents: defineTable({
+    eventId: v.string(),
+    assetId: v.string(),
+    projectId: v.id('projects'),
+    type: eventType,
+    body: v.string(),
+  }).index('by_event_id', ['eventId']),
+  mediaWebhookEndpoints: defineTable({
+    projectId: v.id('projects'),
+    url: v.string(),
+    secret: v.string(),
+  }).index('by_project', ['projectId']),
+  mediaWebhookDeliveries: defineTable({
+    eventId: v.string(),
+    state: deliveryState,
+    attempts: v.number(),
+    availableAt: v.number(),
+  }).index('by_event_id', ['eventId'])
+    .index('by_state_and_available', ['state', 'availableAt']),
+  mediaWebhookAttempts: defineTable({
+    eventId: v.string(),
+    attempt: v.number(),
+    status: v.union(v.number(), v.null()),
+    outcome: webhookOutcome,
+  }).index('by_event_and_attempt', ['eventId', 'attempt']),
+  mediaPlaybackDaily: defineTable({
+    projectId: v.id('projects'),
+    day: v.string(),
+    bytes: v.number(),
+    errors: v.number(),
+  }).index('by_project_and_day', ['projectId', 'day']),
 })
