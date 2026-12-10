@@ -3,6 +3,10 @@
 A [Beast](https://www.npmjs.com/package/beast-tsrx) project powered by
 [TSRX](https://tsrx.dev/) and [Octane](https://octanejs.dev/).
 
+The [HLX build plan](docs/build-plan.md) describes the video hosting platform.
+The [pilot acceptance checklist](docs/pilot-acceptance.md) breaks the pilot into
+assignable tasks with dependencies and pass criteria.
+
 ```bash
 bun install
 bun run dev
