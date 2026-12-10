@@ -1,0 +1,13 @@
+import '@videojs/html/video/player'
+import '@videojs/html/video/skin'
+import '@videojs/html/media/hls-video'
+import type { Playback } from './lib/pilot-client'
+
+module
+  interface Props { source: Playback; onPlaybackError?: () => void }
+
+props { source, onPlaybackError }: Props
+
+video-player
+  video-skin
+    hls-video(src={source.manifestUrl} poster={source.posterUrl} playsinline preload="metadata" onError={onPlaybackError})

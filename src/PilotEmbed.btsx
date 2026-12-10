@@ -1,0 +1,26 @@
+import { useEffect, useState } from 'octane'
+import { publicPlayback, type Playback } from './lib/pilot-client'
+import PilotPlayer from './PilotPlayer.btsx'
+
+module
+  interface Props { playbackId: string }
+
+props { playbackId }: Props
+
+setup
+  const [source, setSource] = useState<Playback | null>(null);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void publicPlayback(playbackId, controller.signal).then(setSource).catch(() => {
+      if (!controller.signal.aborted) setError('This video is unavailable.');
+    });
+    return () => controller.abort();
+  }, [playbackId]);
+
+main.embed-page
+  if source
+    PilotPlayer(source={source})
+  else
+    p(role="status") #{error || 'Loading video…'}

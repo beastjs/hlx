@@ -1,0 +1,173 @@
+import { useEffect, useState } from 'octane'
+import type { User } from 'firebase/auth'
+import { projectClient, type Asset, type Playback, type Project } from './lib/pilot-client'
+import PilotPlayer from './PilotPlayer.btsx'
+
+module
+  interface Props { project: Project; user: User }
+
+props { project, user }: Props
+
+setup
+  const client = projectClient(user, project.projectId);
+  const [assets, setAssets] = useState<Asset[]>([]);
+  const [cursor, setCursor] = useState<string | undefined>(undefined);
+  const [next, setNext] = useState<string | null>(null);
+  const [preview, setPreview] = useState<{ id: string; source: Playback } | null>(null);
+  const [progress, setProgress] = useState(0);
+  const [uploading, setUploading] = useState(false);
+  const [status, setStatus] = useState('');
+  const [error, setError] = useState('');
+  const [issuedKey, setIssuedKey] = useState<{ id: string; token: string } | null>(null);
+
+  function report(reason: unknown) {
+    setError(reason instanceof Error ? reason.message : 'Request failed.');
+  }
+
+  function acceptPage(page: Awaited<ReturnType<typeof client.list>>) {
+    setAssets(page.data);
+    setNext(page.nextCursor);
+  }
+
+  useEffect(() => {
+    let current = true;
+    let loading = false;
+    async function refresh() {
+      if (loading) return;
+      loading = true;
+      try {
+        const page = await client.list(cursor);
+        if (current) acceptPage(page);
+      } catch (reason) {
+        if (current) report(reason);
+      } finally {
+        loading = false;
+      }
+    }
+    void refresh();
+    const timer = setInterval(refresh, 3000);
+    return () => { current = false; clearInterval(timer); };
+  }, [cursor]);
+
+  async function upload(event: Event) {
+    const input = event.currentTarget as HTMLInputElement;
+    const selected = input.files?.[0];
+    if (!selected) return;
+    input.value = '';
+    setError('');
+    setUploading(true);
+    setProgress(0);
+    setStatus('Preparing upload…');
+    try {
+      await client.upload(selected, { onProgress: setProgress, onStatus: setStatus });
+      setStatus('Upload complete. Processing starts after storage confirms receipt.');
+      setCursor(undefined);
+      acceptPage(await client.list());
+    } catch (reason) {
+      report(reason);
+      setStatus('');
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  async function openPreview(asset: Asset) {
+    setError('');
+    setPreview(null);
+    try { setPreview({ id: asset.id, source: await client.preview(asset.id) }); }
+    catch (reason) { report(reason); }
+  }
+
+  async function publish(asset: Asset) {
+    try { await client.publish(asset.id); acceptPage(await client.list(cursor)); }
+    catch (reason) { report(reason); }
+  }
+
+  async function remove(asset: Asset) {
+    if (!window.confirm('Delete this video?')) return;
+    try {
+      await client.remove(asset.id);
+      if (preview?.id === asset.id) setPreview(null);
+      acceptPage(await client.list(cursor));
+    } catch (reason) { report(reason); }
+  }
+
+  async function copyEmbed(url: string) {
+    try {
+      await navigator.clipboard.writeText(`<iframe src="${url}" title="HLX video" allowfullscreen></iframe>`);
+      setStatus('Embed copied.');
+    } catch (reason) { report(reason); }
+  }
+
+  async function createKey() {
+    try { setIssuedKey(await client.createKey()); }
+    catch (reason) { report(reason); }
+  }
+
+  async function revokeKey(event: Event) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget as HTMLFormElement);
+    try {
+      const id = String(data.get('keyId') || '').trim();
+      await client.revokeKey(id);
+      if (issuedKey?.id === id) setIssuedKey(null);
+      setStatus('API key revoked.');
+    } catch (reason) { report(reason); }
+  }
+
+section.project-panel
+  h2 #{project.name}
+  div.upload
+    label(for="pilot-upload") Upload an MP4
+    input#pilot-upload(type="file" accept="video/mp4,.mp4" disabled={uploading} onChange={upload})
+    if uploading
+      progress(max="100" value={progress} aria-label="Upload progress")
+  p.status(role="status") #{status}
+  if error
+    p.error(role="alert") #{error}
+  if preview
+    section(aria-label="Private preview")
+      button(type="button" onClick={() => setPreview(null)}) Close preview
+      PilotPlayer(source={preview.source} onPlaybackError={() => { if (preview) void client.reportError(preview.id).catch(() => undefined); }})
+  h3 Videos
+  if assets.length === 0
+    p No videos on this page.
+  ul.asset-list
+    each asset in assets key asset.id
+      li.asset-card
+        div.asset-details
+          code #{asset.id}
+          p #{asset.state.replaceAll('_', ' ')}
+          if asset.failureReason
+            p.error #{asset.failureReason}
+        div.asset-actions
+          if asset.state === 'ready'
+            div.asset-actions
+              button(type="button" onClick={() => openPreview(asset)}) Preview
+              if asset.embedUrl
+                button(type="button" onClick={() => { if (asset.embedUrl) void copyEmbed(asset.embedUrl); }}) Copy embed
+              else
+                button(type="button" onClick={() => publish(asset)}) Publish
+          button(type="button" onClick={() => remove(asset)}) Delete
+  if cursor
+    button(type="button" onClick={() => setCursor(undefined)}) Latest videos
+  if next
+    button(type="button" onClick={() => { if (next) setCursor(next); }}) Next page
+  if project.role === 'owner'
+    section.keys-panel
+      h3 Developer API keys
+      button(type="button" onClick={createKey}) Create key
+      if issuedKey
+        div
+          p Save the key now and keep its ID for revocation.
+          dl
+            dt Key ID
+            dd
+              code #{issuedKey.id}
+            dt Token
+            dd
+              code #{issuedKey.token}
+      form(onSubmit={revokeKey})
+        label(for="key-id") Key ID
+        input#key-id(name="keyId" type="text" required)
+        button(type="submit") Revoke key
