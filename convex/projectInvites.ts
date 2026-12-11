@@ -105,7 +105,8 @@ export const redeem = internalMutation({
     if (!identity || !firebaseProject || identity.issuer !== firebaseIssuer(firebaseProject)) {
       throw new ConvexError('Sign in with Firebase to accept this invitation.')
     }
-    const email = identity.emailVerified === true && identity.email ? normalizedEmail(identity.email) : null
+    // Custom JWT identities expose Firebase's claim under its original name.
+    const email = identity.email_verified === true && typeof identity.email === 'string' ? normalizedEmail(identity.email) : null
     if (!email) throw new ConvexError('Verify your email address before accepting this invitation.')
 
     const invite = await ctx.db.query('projectInvites').withIndex('by_token_hash', index => index.eq('tokenHash', tokenHash)).unique()

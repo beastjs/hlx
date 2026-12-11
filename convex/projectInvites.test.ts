@@ -10,7 +10,7 @@ const firebaseProjectId = 'hlx-invite-test'
 const issuer = `https://securetoken.google.com/${firebaseProjectId}`
 const owner = { issuer, subject: 'owner' }
 const other = { issuer, subject: 'other' }
-const recipient = { issuer, subject: 'recipient', email: 'recipient@example.test', emailVerified: true }
+const recipient = { issuer, subject: 'recipient', email: 'recipient@example.test', email_verified: true }
 
 beforeEach(() => vi.stubEnv('FIREBASE_PROJECT_ID', firebaseProjectId))
 afterEach(() => {
@@ -57,7 +57,7 @@ test('acceptance requires the verified invite email and is idempotent only for t
   await expect(t.action(api.projectInvites.accept, { token })).rejects.toThrow('Sign in with Firebase')
   await expect(t.withIdentity({ ...recipient, issuer: 'https://securetoken.google.com/wrong' }).action(api.projectInvites.accept, { token }))
     .rejects.toThrow('Sign in with Firebase')
-  await expect(t.withIdentity({ ...recipient, emailVerified: false }).action(api.projectInvites.accept, { token }))
+  await expect(t.withIdentity({ ...recipient, email_verified: false }).action(api.projectInvites.accept, { token }))
     .rejects.toThrow('Verify your email')
   await expect(t.withIdentity({ ...recipient, email: 'different@example.test' }).action(api.projectInvites.accept, { token }))
     .rejects.toThrow('This invitation is unavailable')
@@ -95,4 +95,19 @@ test('the expiration boundary excludes the pending invite and prevents acceptanc
   const asRecipient = t.withIdentity(recipient)
   await expect(asRecipient.action(api.projectInvites.accept, { token })).rejects.toThrow('This invitation is unavailable')
   expect(await asRecipient.query(api.projects.viewerMembership, { projectId })).toBeNull()
+})
+
+test('Firebase custom JWT verification uses the raw boolean claim when present', async () => {
+  const { t, projectId, asOwner } = await setup()
+  const { token } = await asOwner.action(api.projectInvites.create, { projectId, email: recipient.email })
+
+  const camelCaseOnly = t.withIdentity({ issuer, subject: recipient.subject, email: recipient.email, emailVerified: true })
+  await expect(camelCaseOnly.action(api.projectInvites.accept, { token })).rejects.toThrow('Verify your email')
+  for (const email_verified of [false, 'true', null]) {
+    const conflicting = t.withIdentity({ ...recipient, email_verified, emailVerified: true })
+    await expect(conflicting.action(api.projectInvites.accept, { token })).rejects.toThrow('Verify your email')
+  }
+  const customIdentity = t.withIdentity(recipient)
+  expect(await customIdentity.action(api.projectInvites.accept, { token })).toEqual({ projectId })
+  expect(await customIdentity.query(api.projects.viewerMembership, { projectId })).toEqual({ projectId, role: 'member' })
 })
