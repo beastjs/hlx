@@ -94,7 +94,7 @@ setup
 
   async function copyEmbed(url: string) {
     try {
-      await navigator.clipboard.writeText(`<iframe src="${url}" title="HLX video" allowfullscreen></iframe>`);
+      await navigator.clipboard.writeText(`<iframe src="${url}" title="HLX video" width="640" height="360" style="max-width:100%;height:auto;aspect-ratio:16/9;border:0" allowfullscreen></iframe>`);
       setStatus('Embed copied.');
     } catch (reason) { report(reason); }
   }
