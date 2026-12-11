@@ -108,6 +108,11 @@ See the [P02 setup and API reference](p02-foundation.md) for configuration and l
 - A fresh developer key uploaded and published test asset `1760ce0f-98c8-497b-aab9-7cf2e77066dd`. The temporary HTTPS receiver refused unsigned requests and verified the HMAC on `asset.ready` event `4fe990a5-60d6-4276-ada1-0dcb980031eb` for that asset. The smoke run deleted the asset and both temporary keys were revoked.
 - Staging media Worker version `0866a9b9-38bb-45d0-8230-82be6be70662` uses the named tunnel on `hlx-origin-staging.livesnapsnow.com`. Both Linux services restarted and the same Worker deployment recovered. With the Quick Tunnel stopped, a new upload processed, its public HLS manifest served, and the previous published video's playback still resolved.
 
+### First beta release
+
+- The staging rehearsal verified browser invite redemption with a verified Firebase account, quota enforcement on originals and renditions, terminal webhook alerts, R2 cleanup, and HLS playback after an upload with a developer key. The stalled-encode scan ran on staging, and automated tests covered detection and recovery.
+- **HLX Beta 01** is the dedicated staging project for the first tester. The pilot owner can provision access using the [pilot quickstart](pilot-quickstart.md#first-beta-project).
+
 ## Release checklist
 
 - [x] From the Wrangler-deployed dashboard, a Firebase user can sign in, see their Convex projects, and reload a protected deep link. A token expired during use is refreshed, and signing out clears the protected view. Another project’s data is inaccessible in Convex and through the media API.
