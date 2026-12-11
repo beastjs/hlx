@@ -7,7 +7,7 @@ Wants=network-online.target
 Type=simple
 WorkingDirectory=%h/hlx
 EnvironmentFile=%h/hlx/.env.media
-ExecStart=%h/.bun/bin/bun run media:server
+ExecStart=%h/.bun/bin/bun media/container.ts
 Restart=on-failure
 RestartSec=5s
 
