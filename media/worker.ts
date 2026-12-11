@@ -75,7 +75,8 @@ export async function processTranscode(
     if (!response?.body) throw new InvalidVideo('The uploaded source is missing.')
     const source = join(directory, 'source.mp4')
     const output = join(directory, 'media')
-    const stream = response.body as Parameters<typeof Readable.fromWeb>[0]
+    // Bun and Node declare different extensions on this WHATWG stream.
+    const stream = response.body as unknown as Parameters<typeof Readable.fromWeb>[0]
     await pipeline(Readable.fromWeb(stream), createWriteStream(source), { signal: download })
     await transcode(source, output, lease.signal)
     for await (const entry of new Glob('**/*').scan({ cwd: output, onlyFiles: true })) {

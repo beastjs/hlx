@@ -1,0 +1,15 @@
+services:
+  media:
+    build: .
+    env_file: .env.media
+    environment:
+      HLX_MEDIA_HOST: 0.0.0.0
+      HLX_MEDIA_PORT: '3050'
+    ports:
+      - '127.0.0.1:3050:3050'
+    restart: unless-stopped
+    healthcheck:
+      test: ['CMD', 'bun', '-e', "if ((await fetch('http://127.0.0.1:3050/internal/health')).status !== 204) process.exit(1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3

@@ -1,4 +1,5 @@
 import { Container, getContainer } from '@cloudflare/containers'
+import { serveMediaEdge } from './media-edge'
 
 const containerEnvNames = [
   'CONVEX_URL', 'CONVEX_SITE_URL', 'FIREBASE_PROJECT_ID', 'HLX_APP_ORIGIN', 'HLX_MEDIA_PUBLIC_ORIGIN',
@@ -22,23 +23,8 @@ export class MediaContainer extends Container<Env> {
 }
 
 export default {
-  async fetch(request: Request, env: Env, ctx: ExecutionContext) {
-    const url = new URL(request.url)
-    if (!url.pathname.startsWith('/v1/') && !url.pathname.startsWith('/media/')) return new Response(null, { status: 404 })
-    const canCache = request.method === 'GET' && url.pathname.startsWith('/media/public/') && !request.headers.has('Range')
-    const cacheKey = new Request(`${url.origin}${url.pathname}`)
-    if (canCache) {
-      const cached = await caches.default.match(cacheKey)
-      if (cached) return cached
-    }
-
-    const response = await getContainer(env.MEDIA_CONTAINER, 'pilot').fetch(request)
-    if (canCache && response.ok && response.headers.get('Cache-Control')?.includes('s-maxage=60')) {
-      const copy = new Response(response.clone().body, response)
-      copy.headers.set('Cache-Control', 'public, max-age=60, must-revalidate')
-      ctx.waitUntil(caches.default.put(cacheKey, copy))
-    }
-    return response
+  fetch(request: Request, env: Env, ctx: ExecutionContext) {
+    return serveMediaEdge(request, ctx, incoming => getContainer(env.MEDIA_CONTAINER, 'pilot').fetch(incoming))
   },
 
   async scheduled(_event: ScheduledController, env: Env) {

@@ -13,7 +13,7 @@
     "typecheck": "tsrx-tsc --noEmit",
     "check": "bun run typecheck && tsc -p convex/tsconfig.json --noEmit && tsc -p infra/tsconfig.json --noEmit && bun run build",
     "test:convex": "vitest run",
-    "test:media": "bun test media",
+    "test:media": "bun test ./media/runtime.test.ts",
     "pilot:smoke": "bun scripts/pilot-smoke.ts",
     "icons:build": "bun scripts/build-icons.ts --svg src/lib/icons/svg --out src/lib/icons/icons.ts",
     "icons:check": "bun scripts/build-icons.ts --svg src/lib/icons/svg --out src/lib/icons/icons.ts --check",

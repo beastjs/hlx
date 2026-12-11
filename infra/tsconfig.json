@@ -9,5 +9,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["media-worker.ts"]
+  "include": ["*.ts"]
 }

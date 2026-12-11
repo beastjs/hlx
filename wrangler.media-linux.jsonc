@@ -1,0 +1,9 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "hlx-media-staging",
+  "account_id": "c23c4b0675fa2c6e7530e74e31bc17c5",
+  "compatibility_date": "2026-12-10",
+  "main": "./infra/media-tunnel-worker.ts",
+  "workers_dev": true,
+  "vars": { "HLX_DASHBOARD_ORIGIN": "https://hlx.phtn458.workers.dev" }
+}

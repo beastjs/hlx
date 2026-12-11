@@ -1,0 +1,15 @@
+[Unit]
+Description=HLX media API and FFmpeg runner
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/hlx
+EnvironmentFile=%h/hlx/.env.media
+ExecStart=%h/.bun/bin/bun run media:server
+Restart=on-failure
+RestartSec=5s
+
+[Install]
+WantedBy=default.target
