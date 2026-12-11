@@ -7,6 +7,7 @@ import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { InvalidVideo, transcode } from '../spike/transcode'
 import type { JobStore, MediaJob, TranscodeResult } from './jobs'
+import type { ProjectCapacity } from './quota'
 import type { R2Storage } from './r2'
 
 const maxAttempts = 3
@@ -58,6 +59,7 @@ export async function processTranscode(
   job: MediaJob,
   storage: Pick<R2Storage, 'read' | 'write' | 'list' | 'delete'>,
   outputBucket: string,
+  capacity: ProjectCapacity,
 ) {
   const directory = await mkdtemp(join(tmpdir(), 'hlx-worker-'))
   const prefix = outputPrefix(job)
@@ -67,6 +69,8 @@ export async function processTranscode(
   }, 10_000)
 
   let outcome: TranscodeResult
+  let reserved = false
+  let writeUncertain = false
   try {
     if (job.attempt > maxAttempts) throw new Error('Processing attempts exhausted.')
     if (!job.bucket || !job.objectKey || !job.generation) throw new InvalidVideo('The uploaded source is missing.')
@@ -79,11 +83,27 @@ export async function processTranscode(
     const stream = response.body as unknown as Parameters<typeof Readable.fromWeb>[0]
     await pipeline(Readable.fromWeb(stream), createWriteStream(source), { signal: download })
     await transcode(source, output, lease.signal)
+    const files: { entry: string; body: Blob }[] = []
     for await (const entry of new Glob('**/*').scan({ cwd: output, onlyFiles: true })) {
-      lease.signal.throwIfAborted()
-      await storage.write(outputBucket, `${prefix}${entry}`, file(join(output, entry)), mediaContentType(entry), lease.signal)
+      files.push({ entry, body: file(join(output, entry)) })
     }
-    outcome = { state: 'ready', prefix }
+    const bytes = files.reduce((total, { body }) => total + body.size, 0)
+    const reservation = await capacity.reserve(job.projectId, reading => jobs.reserveOutput(job, bytes, reading))
+    if (reservation.kind === 'lease_lost') lease.abort()
+    reserved = reservation.kind === 'accepted'
+    lease.signal.throwIfAborted()
+    if (reservation.kind === 'storage_limit') {
+      outcome = { state: 'failed', reason: 'The encoded video would exceed this project’s storage limit.' }
+    } else {
+      if (!reserved) throw new Error('Unexpected output reservation result.')
+      for (const { entry, body } of files) {
+        lease.signal.throwIfAborted()
+        writeUncertain = true
+        await storage.write(outputBucket, `${prefix}${entry}`, body, mediaContentType(entry), lease.signal)
+        writeUncertain = false
+      }
+      outcome = { state: 'ready', prefix }
+    }
   } catch (reason) {
     outcome = reason instanceof InvalidVideo
       ? { state: 'failed', reason: reason.message }
@@ -98,12 +118,18 @@ export async function processTranscode(
   // A reported database error can leave a commit result uncertain. Only clean after a definite outcome.
   if (kept) {
     for (let attempt = 1; attempt < job.attempt; attempt++) {
-      await deletePrefix(storage, outputBucket, outputPrefix({ ...job, attempt })).catch(() => {
-        console.warn('An earlier processing attempt could not be cleaned up.')
-      })
+      const earlier = { ...job, attempt }
+      try {
+        await deletePrefix(storage, outputBucket, outputPrefix(earlier))
+        await jobs.releaseOutput(earlier)
+      } catch { console.warn('An earlier processing attempt could not be cleaned up.') }
     }
-  } else {
-    await deletePrefix(storage, outputBucket, prefix).catch(() => console.warn('An incomplete output could not be cleaned up.'))
+  } else if (reserved) {
+    try {
+      await deletePrefix(storage, outputBucket, prefix)
+      // A lost write response can precede a successful R2 commit. Retain the hold until later cleanup.
+      if (!writeUncertain) await jobs.releaseOutput(job)
+    } catch { console.warn('An incomplete output could not be cleaned up.') }
   }
 }
 

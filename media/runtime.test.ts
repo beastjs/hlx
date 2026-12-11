@@ -2,7 +2,11 @@ import { expect, test } from 'bun:test'
 import { createHmac } from 'node:crypto'
 import { createDashboardIdentity } from './identity'
 import { deliverConvexWebhook } from './container'
-import type { MediaRpc } from './convex-store'
+import { createConvexStore, type MediaRpc } from './convex-store'
+import { createMediaRoutes } from './api'
+import { createPlayback } from './playback'
+import { createProjectCapacity, type UploadQuotaDecision } from './quota'
+import { createR2Ingest } from './r2-ingest'
 
 test('Firebase Admin rejects the wrong project before querying Convex', async () => {
   const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url')
@@ -44,4 +48,75 @@ test('signs the exact webhook body and retries a transient response', async () =
     { eventId: 'fixture-event', attempt: 1, status: 503, outcome: 'retry' },
     { eventId: 'fixture-event', attempt: 2, status: 204, outcome: 'delivered' },
   ])
+})
+
+test('capacity reads all project object pages again when a reservation revision changes', async () => {
+  const pages: [string, string | undefined][] = []
+  let revision = 0
+  const rpc = (async (operation: string, args: { projectId: string }) => {
+    expect(operation).toBe('quotaSnapshot')
+    expect(args.projectId).toBe('project-a')
+    return { revision: revision++, reservedBytes: 5, usedUploads: 2, uploadLimit: 20, storageLimitBytes: 100 }
+  }) as MediaRpc
+  const capacity = createProjectCapacity(rpc, {
+    async list(bucket, prefix, cursor) {
+      expect(prefix).toBe('projects/project-a/')
+      pages.push([bucket, cursor])
+      const more = bucket === 'output' && !cursor
+      return { keys: [], bytes: 10, nextPageToken: more ? 'next' : undefined }
+    },
+  }, ['source', 'output', 'output'])
+  const result = await capacity.reserve('project-a', async reading => {
+    expect(reading.storedBytes).toBe(30)
+    return { kind: reading.revision === 0 ? 'stale' : 'accepted' }
+  })
+  expect(result.kind).toBe('accepted')
+  expect(pages).toEqual([
+    ['source', undefined], ['output', undefined], ['output', 'next'],
+    ['source', undefined], ['output', undefined], ['output', 'next'],
+  ])
+  expect(await capacity.usage('project-a')).toMatchObject({
+    uploadLimit: 20, usedUploads: 2, storageLimitBytes: 100, storageUsedBytes: 35,
+  })
+})
+
+test('dashboard and developer upload quota failures map to HTTP responses and abort the multipart', async () => {
+  let decision: UploadQuotaDecision = { kind: 'upload_limit', resetAt: Date.now() + 70_000 }
+  const writes: string[] = []
+  const rpc = (async (operation: string) => {
+    if (operation === 'quotaSnapshot') return { revision: 0, reservedBytes: 0, usedUploads: 1, uploadLimit: 1, storageLimitBytes: 100 }
+    if (operation === 'resolveKey') return 'project-a'
+    if (operation === 'createUpload') return decision
+    throw new Error(`Unexpected operation ${operation}`)
+  }) as MediaRpc
+  const origin = 'https://dashboard.invalid'
+  const mediaOrigin = 'https://media.invalid'
+  const store = createConvexStore(rpc, origin)
+  const storage = {
+    list: async () => ({ keys: [], bytes: 40, nextPageToken: undefined }),
+    createMultipart: async () => { writes.push('begin'); return 'multipart' },
+    abortMultipart: async () => { writes.push('abort') },
+    uploadPart: async () => 'etag', completeMultipart: async () => undefined,
+    read: async () => null, head: async () => null, delete: async () => undefined,
+  }
+  const capacity = createProjectCapacity(rpc, storage, ['source', 'output'])
+  const ingest = createR2Ingest(store, storage, 'source', mediaOrigin, capacity)
+  const playback = createPlayback(store, storage, { bucket: 'output', mediaOrigin, secret: 'local-only-playback-secret-32-bytes' })
+  const routes = createMediaRoutes(store, async () => ({ kind: 'member', projectId: 'project-a', role: 'member' }),
+    origin, ingest, playback, async () => ({}), capacity.usage)
+  function post(token: string) {
+    return routes['/v1/uploads'].POST(new Request(mediaOrigin + '/v1/uploads?projectId=project-a', {
+      method: 'POST', headers: { Origin: origin, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sizeBytes: 25 }),
+    }))
+  }
+  const rateLimited = await post('firebase-token')
+  expect(rateLimited.status).toBe(429)
+  expect(Number(rateLimited.headers.get('Retry-After'))).toBeGreaterThan(0)
+  expect(rateLimited.headers.get('Access-Control-Expose-Headers')).toContain('Retry-After')
+  decision = { kind: 'storage_limit' }
+  const full = await post('hlx_developer-token')
+  expect(full.status).toBe(409)
+  expect((await full.json()).error).toContain('storage limit')
+  expect(writes).toEqual(['begin', 'abort', 'begin', 'abort'])
 })

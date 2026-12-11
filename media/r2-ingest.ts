@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import { digest, type ConvexMediaStore } from './convex-store'
 import type { R2Storage } from './r2'
+import { UploadQuotaError, type ProjectCapacity } from './quota'
 import { maxUploadBytes } from '../src/spike-contract'
 
 export const r2PartBytes = 8 * 1024 * 1024
@@ -15,7 +16,7 @@ function progress(offset: number) {
 
 export function createR2Ingest(store: ConvexMediaStore, storage: Pick<R2Storage,
   'createMultipart' | 'uploadPart' | 'completeMultipart' | 'abortMultipart' | 'head' | 'delete'>,
-  bucket: string, mediaOrigin: string) {
+  bucket: string, mediaOrigin: string, capacity: ProjectCapacity) {
   return {
     async createUpload(projectId: string, sizeBytes: number) {
       const assetId = randomUUID()
@@ -24,8 +25,15 @@ export function createR2Ingest(store: ConvexMediaStore, storage: Pick<R2Storage,
       const objectKey = `projects/${projectId}/uploads/${uploadId}/source.mp4`
       const multipartId = await storage.createMultipart(bucket, objectKey)
       try {
-        await store.createMultipartUpload({ projectId, assetId, uploadId, bucket, objectKey, sizeBytes,
-          multipartId, tokenHash: digest(uploadToken) })
+        const input = { projectId, assetId, uploadId, bucket, objectKey, sizeBytes, multipartId, tokenHash: digest(uploadToken) }
+        const result = await capacity.reserve(projectId, reading => store.createMultipartUpload({ ...input, ...reading }))
+        if (result.kind === 'upload_limit') {
+          throw new UploadQuotaError(429, 'This project reached its hourly upload limit.', result.resetAt)
+        }
+        if (result.kind === 'storage_limit') {
+          throw new UploadQuotaError(409, 'This upload would exceed the project’s storage limit. Delete a video to free space.')
+        }
+        if (result.kind !== 'accepted') throw new Error('Unexpected upload reservation result.')
       } catch (reason) {
         await storage.abortMultipart(bucket, objectKey, multipartId).catch(() => undefined)
         throw reason

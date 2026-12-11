@@ -4,6 +4,7 @@ import { createMediaRoutes } from './api'
 import { createConvexJobs, createConvexStore, createMediaRpc, type MediaRpc } from './convex-store'
 import { createDashboardIdentity } from './identity'
 import { createPlayback } from './playback'
+import { createProjectCapacity } from './quota'
 import { createR2 } from './r2'
 import { createR2Ingest, r2PartBytes } from './r2-ingest'
 import { processCleanup, processTranscode } from './worker'
@@ -52,12 +53,14 @@ if (import.meta.main) {
   } else {
     const appOrigin = new URL(required('HLX_APP_ORIGIN')).origin
     const mediaOrigin = new URL(required('HLX_MEDIA_PUBLIC_ORIGIN')).origin
+    const sourceBucket = required('HLX_SOURCE_BUCKET')
     const outputBucket = required('HLX_OUTPUT_BUCKET')
     const storage = createR2(required('HLX_R2_ENDPOINT'), required('HLX_R2_ACCESS_KEY_ID'), required('HLX_R2_SECRET_ACCESS_KEY'))
     const store = createConvexStore(rpc, appOrigin)
     const jobs = createConvexJobs(rpc)
+    const capacity = createProjectCapacity(rpc, storage, [sourceBucket, outputBucket])
     const identifyDashboard = createDashboardIdentity(required('FIREBASE_PROJECT_ID'), required('CONVEX_URL'))
-    const ingest = createR2Ingest(store, storage, required('HLX_SOURCE_BUCKET'), mediaOrigin)
+    const ingest = createR2Ingest(store, storage, sourceBucket, mediaOrigin, capacity)
     const edgeToken = process.env.HLX_EDGE_METADATA_TOKEN?.trim()
     const playback = createPlayback(store, storage, { bucket: outputBucket, mediaOrigin, secret: required('HLX_PLAYBACK_SECRET') })
     if (!which('ffmpeg') || !which('ffprobe')) throw new Error('Install FFmpeg and FFprobe for the media container.')
@@ -66,7 +69,8 @@ if (import.meta.main) {
       hostname: process.env.HLX_MEDIA_HOST ?? '127.0.0.1', port: Number(process.env.HLX_MEDIA_PORT ?? 3050),
       maxRequestBodySize: r2PartBytes,
       routes: {
-        ...createMediaRoutes(store, identifyDashboard, appOrigin, ingest, playback, projectId => rpc('projectMetrics', { projectId })),
+        ...createMediaRoutes(store, identifyDashboard, appOrigin, ingest, playback,
+          projectId => rpc('projectMetrics', { projectId }), capacity.usage),
         '/internal/health': { GET: () => new Response(null, { status: 204 }) },
         '/internal/edge-delivery': {
           POST: async request => {
@@ -95,7 +99,7 @@ if (import.meta.main) {
           const cleanup = await jobs.claim('cleanup')
           if (cleanup) await processCleanup(jobs, cleanup, storage, outputBucket)
           const transcode = await jobs.claim('transcode')
-          if (transcode) await processTranscode(jobs, transcode, storage, outputBucket)
+          if (transcode) await processTranscode(jobs, transcode, storage, outputBucket, capacity)
           if (!cleanup && !transcode) await sleep(2000)
         } catch { console.error('A media job could not finish. It can be reclaimed after its lease.'); await sleep(3000) }
       }

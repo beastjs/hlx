@@ -45,8 +45,20 @@ export function jobForAsset(db: MediaDb, id: string, kind: Doc<'mediaJobs'>['kin
   return db.query('mediaJobs').withIndex('by_asset_and_kind', index => index.eq('assetId', id).eq('kind', kind)).unique()
 }
 
+export function jobById(db: MediaDb, jobId: string) {
+  return db.query('mediaJobs').withIndex('by_job_id', index => index.eq('jobId', jobId)).unique()
+}
+
+export function hasJobLease(job: Doc<'mediaJobs'>, attempt: number, now: number) {
+  return job.attempts === attempt && job.state === 'running' && job.availableAt > now
+}
+
+export function uploadForAsset(db: MediaDb, assetId: string) {
+  return db.query('mediaUploads').withIndex('by_asset_id', index => index.eq('assetId', assetId)).unique()
+}
+
 export async function queueMediaJob(ctx: MutationCtx, jobId: string, id: string, kind: Doc<'mediaJobs'>['kind'], availableAt: number) {
-  const existing = await ctx.db.query('mediaJobs').withIndex('by_job_id', index => index.eq('jobId', jobId)).unique()
+  const existing = await jobById(ctx.db, jobId)
   if (existing) throw new ConvexError('Duplicate job ID.')
   await ctx.db.insert('mediaJobs', { jobId, assetId: id, kind, availableAt, state: 'queued', attempts: 0 })
 }

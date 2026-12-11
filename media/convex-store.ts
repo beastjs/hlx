@@ -1,5 +1,6 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import type { JobStore, MediaJob } from './jobs'
+import type { OutputQuotaDecision, QuotaReading, UploadQuotaDecision } from './quota'
 import type { Asset, MediaStore } from './store'
 
 type StoredAsset = Omit<Asset, 'createdAt' | 'embedUrl'> & { createdAt: string }
@@ -59,8 +60,8 @@ export function createConvexStore(rpc: MediaRpc, appOrigin: string) {
 
   return {
     ...common,
-    createMultipartUpload: (input: { projectId: string; assetId: string; uploadId: string; bucket: string;
-      objectKey: string; sizeBytes: number; multipartId: string; tokenHash: string }) => rpc('createUpload', input),
+    createMultipartUpload: (input: QuotaReading & { projectId: string; assetId: string; uploadId: string; bucket: string;
+      objectKey: string; sizeBytes: number; multipartId: string; tokenHash: string }) => rpc<UploadQuotaDecision>('createUpload', input),
     deletedUpload: (bucket: string, objectKey: string) => rpc<boolean>('deletedUpload', { bucket, objectKey }),
     finishUpload: (bucket: string, objectKey: string, generation: string, size: number) => rpc('finishUpload', {
       bucket, objectKey, generation, size, jobId: randomUUID(), eventId: randomUUID(),
@@ -81,6 +82,11 @@ export function createConvexJobs(rpc: MediaRpc): JobStore {
     },
     finishTranscode: (job, result) =>
       rpc<boolean>('finishTranscode', { jobId: job.id, attempt: job.attempt, result, eventId: randomUUID() }),
+    reserveOutput: (job, sizeBytes, reading) =>
+      rpc<OutputQuotaDecision>('reserveOutput', { jobId: job.id, attempt: job.attempt, sizeBytes, ...reading }),
+    async releaseOutput(job) {
+      await rpc('releaseOutput', { jobId: job.id, attempt: job.attempt })
+    },
   }
 }
 

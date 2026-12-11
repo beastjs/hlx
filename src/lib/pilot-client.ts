@@ -20,6 +20,13 @@ export type Asset = {
 }
 export type Playback = { manifestUrl: string; posterUrl: string }
 export type Project = Awaited<ReturnType<typeof loadWorkspace>>['projects'][number]
+export type ProjectLimits = {
+  uploadLimit: number
+  usedUploads: number
+  resetAt: number
+  storageLimitBytes: number
+  storageUsedBytes: number
+}
 
 async function signedInConvex(user: User) {
   if (!convexUrl) throw new Error('Convex is not configured.')
@@ -109,6 +116,7 @@ export function projectClient(user: User, projectId: string) {
 
   return {
     list: (after?: string) => request<{ data: Asset[]; nextCursor: string | null }>('/v1/assets', {}, after),
+    limits: (signal?: AbortSignal) => request<ProjectLimits>('/v1/limits', { signal }),
     async upload(input: File, callbacks: UploadCallbacks) {
       if (input.size < 1 || input.size > maxUploadBytes) throw new Error('Choose a non-empty MP4 up to 2 GB.')
       const upload = await request<{ assetId: string; uploadUrl: string; uploadToken?: string }>('/v1/uploads', {

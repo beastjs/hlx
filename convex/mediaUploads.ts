@@ -1,6 +1,7 @@
 import { ConvexError, v } from 'convex/values'
 import { internalMutation, internalQuery } from './_generated/server'
 import { appendMediaEvent, assetId, byObject, getAsset, projectId, queueMediaJob, type MediaDb } from './mediaModel'
+import { finishSourceReservation, quotaReading, reserveUpload, uploadQuotaDecision } from './mediaQuotas'
 
 const location = { bucket: v.string(), objectKey: v.string() }
 const uploadAuth = { uploadId: v.string(), tokenHash: v.string() }
@@ -23,9 +24,9 @@ function partByNumber(db: MediaDb, uploadId: string, partNumber: number) {
 }
 
 export const createUpload = internalMutation({
-  args: { projectId, assetId, ...uploadAuth, ...location, sizeBytes: v.number(), multipartId: v.string() },
-  returns: v.null(),
-  handler: async ({ db }, { projectId, ...upload }) => {
+  args: { projectId, assetId, ...uploadAuth, ...location, sizeBytes: v.number(), multipartId: v.string(), ...quotaReading },
+  returns: uploadQuotaDecision,
+  handler: async ({ db }, { projectId, revision, storedBytes, ...upload }) => {
     if (!Number.isSafeInteger(upload.sizeBytes) || upload.sizeBytes <= 0 || upload.sizeBytes > 2_000_000_000) {
       throw new ConvexError('Upload size is out of range.')
     }
@@ -36,14 +37,17 @@ export const createUpload = internalMutation({
         existing.objectKey === upload.objectKey && existing.sizeBytes === upload.sizeBytes &&
         existing.multipartId === upload.multipartId && existing.tokenHash === upload.tokenHash &&
         existingAsset?.projectId === projectId
-      if (matches) return null
+      if (matches) return { kind: 'accepted' } as const
       throw new ConvexError('Duplicate upload ID.')
     }
     if (existingAsset || await byObject(db, upload.bucket, upload.objectKey)) throw new ConvexError('Duplicate media source.')
     if (!await db.get('projects', projectId)) throw new ConvexError('Project not found.')
-    await db.insert('mediaAssets', { assetId: upload.assetId, projectId, state: 'awaiting_upload', createdAt: Date.now(), deletedAt: null })
+    const createdAt = Date.now()
+    const decision = await reserveUpload(db, projectId, upload.sizeBytes, revision, storedBytes, createdAt)
+    if (decision.kind !== 'accepted') return decision
+    await db.insert('mediaAssets', { assetId: upload.assetId, projectId, state: 'awaiting_upload', createdAt, deletedAt: null, quotaSource: 'reserved' })
     await db.insert('mediaUploads', { ...upload, nextOffset: 0, partsRecorded: 0 })
-    return null
+    return decision
   },
 })
 
@@ -164,6 +168,7 @@ export const finishUpload = internalMutation({
 
     const now = Date.now()
     await ctx.db.patch('mediaUploads', upload._id, { generation, completedAt: now })
+    await finishSourceReservation(ctx.db, asset, upload.sizeBytes)
     if (size !== upload.sizeBytes) {
       await ctx.db.patch('mediaAssets', asset._id, { state: 'failed', failureReason: 'Uploaded file size did not match the request.' })
       await appendMediaEvent(ctx, asset, eventId, 'failed', now)

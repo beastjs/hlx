@@ -14,6 +14,7 @@ const queries = {
   getUpload: internal.mediaUploads.getUpload,
   getUploadParts: internal.mediaUploads.getUploadParts,
   hasPending: internal.mediaJobs.hasPending,
+  quotaSnapshot: internal.mediaQuotas.snapshot,
 }
 
 const mutations = {
@@ -30,6 +31,8 @@ const mutations = {
   renewJob: internal.mediaJobs.renewJob,
   finishCleanup: internal.mediaJobs.finishCleanup,
   finishTranscode: internal.mediaJobs.finishTranscode,
+  reserveOutput: internal.mediaQuotas.reserveOutput,
+  releaseOutput: internal.mediaQuotas.releaseOutput,
   configureWebhook: internal.mediaWebhooks.configureWebhook,
   claimWebhook: internal.mediaWebhooks.claimWebhook,
   finishWebhook: internal.mediaWebhooks.finishWebhook,

@@ -1,0 +1,48 @@
+import { useEffect, useState } from 'octane'
+import type { User } from 'firebase/auth'
+import { projectClient, type Project, type ProjectLimits } from './lib/pilot-client'
+
+module
+  interface Props { projectId: Project['projectId']; user: User; version: number }
+
+  function storageSize(bytes: number) {
+    if (bytes < 1_000_000) return bytes === 0 ? '0 MB' : '<1 MB';
+    if (bytes < 1_000_000_000) return (bytes / 1_000_000).toLocaleString(undefined, { maximumFractionDigits: 1 }) + ' MB';
+    return (bytes / 1_000_000_000).toLocaleString(undefined, { maximumFractionDigits: 2 }) + ' GB';
+  }
+
+props { projectId, user, version }: Props
+
+setup
+  const [limits, setLimits] = useState<ProjectLimits | null>(null);
+  const [unavailable, setUnavailable] = useState(false);
+
+  useEffect(() => {
+    const client = projectClient(user, projectId);
+    const active = new AbortController();
+    let loading = false;
+    async function refresh() {
+      if (loading) return;
+      loading = true;
+      try {
+        const usage = await client.limits(active.signal);
+        if (!active.signal.aborted) { setLimits(usage); setUnavailable(false); }
+      } catch {
+        if (!active.signal.aborted) setUnavailable(true);
+      } finally { loading = false; }
+    }
+    void refresh();
+    const timer = setInterval(refresh, 30_000);
+    return () => { active.abort(); clearInterval(timer); };
+  }, [projectId, user.uid, version]);
+
+section(aria-labelledby="project-limits")
+  h3#project-limits Project limits
+  if unavailable
+    p Could not refresh project usage.
+  elseif limits
+    div
+      p #{limits.usedUploads} of #{limits.uploadLimit} upload starts this hour. Resets at #{new Date(limits.resetAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })}.
+      p #{storageSize(limits.storageUsedBytes)} of #{storageSize(limits.storageLimitBytes)} storage used or reserved.
+  else
+    p Loading project usage…

@@ -63,8 +63,11 @@ export function createR2(endpoint: string, accessKeyId: string, secretAccessKey:
     },
     async list(bucket: string, prefix: string, pageToken?: string) {
       if (!prefix.endsWith('/')) throw new Error('A directory prefix is required to list media.')
-      const result = await client.send(new ListObjectsV2Command({ Bucket: bucket, Prefix: prefix, ContinuationToken: pageToken, MaxKeys: 200 }))
-      return { keys: (result.Contents ?? []).flatMap(object => object.Key ? [object.Key] : []), nextPageToken: result.NextContinuationToken }
+      const result = await client.send(new ListObjectsV2Command({ Bucket: bucket, Prefix: prefix, ContinuationToken: pageToken, MaxKeys: 1000 }))
+      const objects = result.Contents ?? []
+      const bytes = objects.every(object => object.Size !== undefined)
+        ? objects.reduce((sum, object) => sum + (object.Size ?? 0), 0) : null
+      return { keys: objects.flatMap(object => object.Key ? [object.Key] : []), bytes, nextPageToken: result.NextContinuationToken }
     },
   }
 }

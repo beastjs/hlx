@@ -2,6 +2,7 @@ import type { BunRequest } from 'bun'
 import { keyPrefix, type MediaStore } from './store'
 import type { MediaPlayback } from './playback'
 import { acceptsUploadSize, type R2Ingest } from './r2-ingest'
+import { UploadQuotaError, type ProjectCapacity } from './quota'
 
 export type DashboardAccess =
   | { kind: 'invalidToken' }
@@ -30,7 +31,8 @@ function validateId(id: string) {
 }
 
 export function createMediaRoutes(store: MediaStore, identifyDashboard: IdentifyDashboard, appOrigin: string,
-  ingest: R2Ingest, playback: MediaPlayback, readMetrics: (projectId: string) => Promise<unknown>) {
+  ingest: R2Ingest, playback: MediaPlayback, readMetrics: (projectId: string) => Promise<unknown>,
+  readLimits: ProjectCapacity['usage']) {
   async function project(request: Request, ownerOnly = false) {
     const token = /^Bearer ([^\s,]+)$/i.exec(request.headers.get('Authorization') ?? '')?.[1]
     if (!token) throw new RequestError(401, 'A bearer token is required.')
@@ -63,6 +65,12 @@ export function createMediaRoutes(store: MediaStore, identifyDashboard: Identify
         response = await handler(request)
       } catch (reason) {
         if (reason instanceof RequestError) response = errorResponse(reason.status, reason.message)
+        else if (reason instanceof UploadQuotaError) {
+          response = errorResponse(reason.status, reason.message)
+          if (reason.retryAt !== undefined) {
+            response.headers.set('Retry-After', String(Math.max(1, Math.ceil((reason.retryAt - Date.now()) / 1000))))
+          }
+        }
         else {
           console.error('A media API request failed.')
           response = errorResponse(503, 'The media API is temporarily unavailable.')
@@ -73,7 +81,7 @@ export function createMediaRoutes(store: MediaStore, identifyDashboard: Identify
       response.headers.append('Vary', 'Origin')
       if (origin === appOrigin) {
         response.headers.set('Access-Control-Allow-Origin', appOrigin)
-        response.headers.set('Access-Control-Expose-Headers', 'Range')
+        response.headers.set('Access-Control-Expose-Headers', 'Range, Retry-After')
       }
       return response
     }
@@ -88,6 +96,10 @@ export function createMediaRoutes(store: MediaStore, identifyDashboard: Identify
   }))
 
   return {
+    '/v1/limits': {
+      OPTIONS: preflight,
+      GET: route(async request => Response.json(await readLimits(await project(request)))),
+    },
     '/v1/metrics': {
       OPTIONS: preflight,
       GET: route(async request => {

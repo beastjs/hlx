@@ -4,6 +4,7 @@ import { projectClient, type Asset, type Playback, type Project } from './lib/pi
 import PilotPlayer from './PilotPlayer.btsx'
 import PilotProjectAlerts from './PilotProjectAlerts.btsx'
 import PilotProjectInvites from './PilotProjectInvites.btsx'
+import PilotProjectLimits from './PilotProjectLimits.btsx'
 
 module
   interface Props { project: Project; user: User }
@@ -18,6 +19,7 @@ setup
   const [preview, setPreview] = useState<{ id: string; source: Playback } | null>(null);
   const [progress, setProgress] = useState(0);
   const [uploading, setUploading] = useState(false);
+  const [usageVersion, setUsageVersion] = useState(0);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
   const [issuedKey, setIssuedKey] = useState<{ id: string; token: string } | null>(null);
@@ -70,6 +72,7 @@ setup
       setStatus('');
     } finally {
       setUploading(false);
+      setUsageVersion(version => version + 1);
     }
   }
 
@@ -89,6 +92,7 @@ setup
     if (!window.confirm('Delete this video?')) return;
     try {
       await client.remove(asset.id);
+      setUsageVersion(version => version + 1);
       if (preview?.id === asset.id) setPreview(null);
       acceptPage(await client.list(cursor));
     } catch (reason) { report(reason); }
@@ -124,6 +128,7 @@ section.project-panel
     input#pilot-upload(type="file" accept="video/mp4,.mp4" disabled={uploading} onChange={upload})
     if uploading
       progress(max="100" value={progress} aria-label="Upload progress")
+  PilotProjectLimits(projectId={project.projectId} user={user} version={usageVersion})
   p.status(role="status") #{status}
   if error
     p.error(role="alert") #{error}

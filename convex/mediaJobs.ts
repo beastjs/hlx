@@ -2,7 +2,8 @@ import { v } from 'convex/values'
 import type { Doc } from './_generated/dataModel'
 import { internalMutation, internalQuery } from './_generated/server'
 import { resolveStalledEncode } from './mediaAlerts'
-import { appendMediaEvent, getAsset, jobForAsset, projectId, type MediaDb } from './mediaModel'
+import { appendMediaEvent, getAsset, hasJobLease, jobById, jobForAsset, projectId, uploadForAsset, type MediaDb } from './mediaModel'
+import { finishOutputReservation, releaseCleanupReservations } from './mediaQuotas'
 import { jobKind } from './schema'
 
 const leaseMs = 45_000
@@ -12,18 +13,10 @@ const claimedJob = v.object({
   objectKey: v.union(v.string(), v.null()), generation: v.union(v.string(), v.null()), multipartId: v.union(v.string(), v.null()),
 })
 
-function jobById(db: MediaDb, id: string) {
-  return db.query('mediaJobs').withIndex('by_job_id', index => index.eq('jobId', id)).unique()
-}
-
 function nextAvailable(db: MediaDb, kind: Doc<'mediaJobs'>['kind'], state: 'queued' | 'running', now: number) {
   return db.query('mediaJobs').withIndex('by_kind_and_state_and_available', index =>
     index.eq('kind', kind).eq('state', state).lte('availableAt', now),
   ).first()
-}
-
-function hasLease(job: Doc<'mediaJobs'>, attempt: number, now: number) {
-  return job.attempts === attempt && job.state === 'running' && job.availableAt > now
 }
 
 export const hasPending = internalQuery({
@@ -71,7 +64,7 @@ export const claimJob = internalMutation({
         startedAt: kind === 'transcode' ? now : undefined,
       })
       if (kind === 'transcode') await db.patch('mediaAssets', asset._id, { state: 'processing' })
-      const upload = await db.query('mediaUploads').withIndex('by_asset_id', index => index.eq('assetId', asset.assetId)).unique()
+      const upload = await uploadForAsset(db, asset.assetId)
       return {
         id: job.jobId, assetId: asset.assetId, projectId: asset.projectId, attempt,
         bucket: upload?.bucket ?? null, objectKey: upload?.objectKey ?? null,
@@ -88,7 +81,7 @@ export const renewJob = internalMutation({
   handler: async ({ db }, { jobId, attempt }) => {
     const job = await jobById(db, jobId)
     const now = Date.now()
-    if (!job || !hasLease(job, attempt, now)) return false
+    if (!job || !hasJobLease(job, attempt, now)) return false
     if (job.kind === 'transcode') {
       const asset = await getAsset(db, job.assetId)
       if (!asset || asset.deletedAt !== null) return false
@@ -106,10 +99,14 @@ export const finishCleanup = internalMutation({
     const now = Date.now()
     if (!job || job.kind !== 'cleanup' || job.attempts !== attempt) return false
     if (success && job.state === 'done') return true
-    if (!hasLease(job, attempt, now)) return false
+    if (!hasJobLease(job, attempt, now)) return false
 
     const state = success ? 'done' : attempt >= 8 ? 'failed' : 'queued'
     await db.patch('mediaJobs', job._id, { state, availableAt: now + Math.min(300, 2 ** attempt) * 1000 })
+    if (success) {
+      const asset = await getAsset(db, job.assetId)
+      if (asset) await releaseCleanupReservations(db, asset)
+    }
     return true
   },
 })
@@ -130,7 +127,7 @@ export const finishTranscode = internalMutation({
     const now = Date.now()
 
     if (job.state === 'done' && result.state === 'ready' && asset.deletedAt === null && asset.outputPrefix === result.prefix) return true
-    if (!hasLease(job, attempt, now)) return false
+    if (!hasJobLease(job, attempt, now)) return false
     if (job.stallAlerted) await resolveStalledEncode(ctx.db, jobId, now)
     if (asset.deletedAt !== null) {
       await ctx.db.patch('mediaJobs', job._id, { state: 'done', startedAt: undefined, stallAlerted: undefined })
@@ -147,6 +144,7 @@ export const finishTranscode = internalMutation({
 
     if (result.state === 'ready') {
       await ctx.db.patch('mediaAssets', asset._id, { state: 'ready', outputPrefix: result.prefix, readyAt: now })
+      await finishOutputReservation(ctx.db, asset, attempt, true)
     } else {
       await ctx.db.patch('mediaAssets', asset._id, { state: 'failed', failureReason: result.reason })
     }

@@ -11,6 +11,7 @@ Dashboard requests send a Firebase ID token in `Authorization: Bearer …` and s
 | Endpoint | Behavior |
 | --- | --- |
 | `POST /v1/uploads` | Takes `{ sizeBytes }` for a non-empty MP4 up to 2 GB. Returns `{ assetId, uploadId, uploadUrl, uploadToken }`. |
+| `GET /v1/limits` | Returns `usedUploads`, `uploadLimit`, `resetAt` in Unix milliseconds, `storageUsedBytes`, and `storageLimitBytes` for the caller's project. |
 | `PUT /v1/upload-parts/{uploadId}` | Accepts one 8 MiB chunk or the shorter final chunk. Send `Authorization: Bearer <uploadToken>` and `Content-Range: bytes <start>-<end>/<total>`. A `308` response returns the accepted range. The completed upload returns `201`. |
 | `GET /v1/assets` | Lists up to 50 active assets. Use `nextCursor` as the next request's `after` parameter. |
 | `GET /v1/assets/{assetId}` | Returns the asset's processing state and playback fields. |
@@ -27,6 +28,12 @@ Convex stores accepted multipart receipts. The API reads the final R2 object's s
 The media Worker caches published HLS for up to 60 seconds. The runner checks private playback on every request and sends `no-store`. Deletion makes playback unavailable at the origin immediately and queues removal of originals and renditions. Staging acceptance verifies the public cache expiry and cleanup separately.
 
 `deliveryBytes` is the sum of `originBytes` and `cacheBytes`. The media Worker reports cache hits to the runner in the background, and the runner updates the owning project's daily Convex counters. The Worker can keep serving cached video if the runner is temporarily unavailable. Delivery reports made during that period may be missed.
+
+## Project limits
+
+The beta defaults are 20 upload starts per UTC hour and 10,000,000,000 bytes of storage per project. An operator can override both with the internal Convex function `mediaQuotas:setLimits` using `projectId`, `uploadLimit`, and `storageLimitBytes`. Project members and developer keys share the same project limits. A successful `POST /v1/uploads` uses one start. Chunk retransmissions and completion use the existing upload, and deletion leaves that hour's count intact.
+
+Upload creation returns `429` with `Retry-After` when the hourly limit is reached and `409` when the declared upload would exceed the storage limit. The runner also checks storage before writing an encode's outputs. If there is insufficient room for its HLS and poster files, the asset receives a storage-limit failure and emits `asset.failed`. Delete test videos or abandoned uploads to release space after R2 cleanup. Usage may be temporarily higher while completed R2 writes and their reservations overlap.
 
 ## Webhook delivery
 

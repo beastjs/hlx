@@ -26,7 +26,7 @@ afterEach(() => {
 async function setup() {
   const t = convexTest(schema, modules)
   const projectId = await t.mutation(internal.projects.create, { name: 'Project', ownerFirebaseUid: 'owner' })
-  await t.mutation(internal.mediaUploads.createUpload, { projectId, ...payload })
+  await t.mutation(internal.mediaUploads.createUpload, { projectId, ...payload, revision: 0, storedBytes: 0 })
   return { t, projectId }
 }
 
