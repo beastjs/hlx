@@ -1,0 +1,13 @@
+[Unit]
+Description=HLX staging named Cloudflare Tunnel
+Wants=network-online.target hlx-media.service
+After=network-online.target hlx-media.service
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/cloudflared tunnel --no-autoupdate --protocol quic --edge-ip-version 4 run --token-file %h/.config/hlx/cloudflared.token
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=default.target

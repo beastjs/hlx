@@ -106,6 +106,7 @@ See the [P02 setup and API reference](p02-foundation.md) for configuration and l
 
 - The pilot owner's published video played in signed-out Chrome from a page served on a separate origin.
 - A fresh developer key uploaded and published test asset `1760ce0f-98c8-497b-aab9-7cf2e77066dd`. The temporary HTTPS receiver refused unsigned requests and verified the HMAC on `asset.ready` event `4fe990a5-60d6-4276-ada1-0dcb980031eb` for that asset. The smoke run deleted the asset and both temporary keys were revoked.
+- Staging media Worker version `0866a9b9-38bb-45d0-8230-82be6be70662` uses the named tunnel on `hlx-origin-staging.livesnapsnow.com`. Both Linux services restarted and the same Worker deployment recovered. With the Quick Tunnel stopped, a new upload processed, its public HLS manifest served, and the previous published video's playback still resolved.
 
 ## Release checklist
 

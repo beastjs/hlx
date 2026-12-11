@@ -15,7 +15,7 @@ Later phases can add live streaming, DRM, private third-party embeds, and billin
 
 ## Architecture
 
-The dashboard, public embed, and upload-to-playback flow have passed local checks. Staging uses a Linux media runner and a Cloudflare Tunnel.
+The dashboard, public embed, and upload-to-playback flow have passed live staging checks. The staging media Worker forwards requests through a named Cloudflare Tunnel to the Linux runner.
 
 ```mermaid
 flowchart LR

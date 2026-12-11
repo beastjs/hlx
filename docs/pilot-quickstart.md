@@ -24,7 +24,17 @@ A Docker host can run the same service with `docker compose -f compose.media.yam
 
 ## Connect Cloudflare
 
-For a staging session, start a Quick Tunnel on Linux and keep it running. The `rzsh` runner uses QUIC over IPv4 after its HTTP/2 connection dropped during a multipart upload. Set `HLX_TUNNEL_URL` to the HTTPS URL the tunnel prints. Redeploy the media Worker with the new URL whenever the tunnel restarts. A named tunnel with a hostname you control provides a stable upstream. [Quick Tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)
+For staging and beta traffic, use a named tunnel with a published hostname. In Cloudflare, publish `hlx-origin-staging.livesnapsnow.com` to `http://127.0.0.1:3050`. Store the connector token on `rzsh` in `~/.config/hlx/cloudflared.token` with mode `0600`, then install the service from the checkout. [Cloudflare Tunnel setup](https://developers.cloudflare.com/tunnel/get-started/)
+
+```sh
+install -Dm644 infra/hlx-media-tunnel.service "$HOME/.config/systemd/user/hlx-media-tunnel.service"
+systemctl --user daemon-reload
+systemctl --user enable --now hlx-media-tunnel.service
+export HLX_TUNNEL_URL=https://hlx-origin-staging.livesnapsnow.com
+curl --fail "$HLX_TUNNEL_URL/internal/health"
+```
+
+For local testing, start a Quick Tunnel on Linux and use its printed HTTPS URL as `HLX_TUNNEL_URL`. The URL changes each time the Quick Tunnel starts. [Quick Tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)
 
 ```sh
 cloudflared tunnel --url http://127.0.0.1:3050 --protocol quic --edge-ip-version 4
