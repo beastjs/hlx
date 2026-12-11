@@ -86,6 +86,13 @@ See the [P02 setup and API reference](p02-foundation.md) for configuration and l
 
 **Pass when** every release check has a recorded result and the quickstart succeeds end to end.
 
+### Verification on December 11, 2026
+
+- Revision `194fedf` passed `bun run check`, `bun run test:media`, and `bun run test:convex`.
+- The `rzsh` Linux runner transcoded a 43 MiB MP4 with FFmpeg 9.0.2. The smoke command ran through a local media Worker with an isolated Convex backend and S3-compatible test storage. It repeated the first multipart chunk, checked project isolation and signed playback, read a published HLS playlist and segment, and confirmed the asset disappeared after deletion. The test asset ID was `f1f20a8e-d93b-4a4c-8390-f0d282b43f50`.
+- Staging dashboard version `bdf343a7-973b-44da-a532-a3b4bf65fd1d` served a signed-out project deep link and reload in Chrome 158.0.8127.108 and Playwright WebKit 27.2. Two Firebase test identities each saw one separate project on Convex staging, `wooden-sockeye-108`. Signed-out Convex queries returned no projects. [Staging dashboard](https://hlx.phtn458.workers.dev)
+- A temporary Cloudflare Tunnel reached a loopback test endpoint on Linux. The staging originals and rendition buckets exist. Live media verification requires the Linux runner's scoped R2 credentials and the media Worker deployment. Safari app playback and staged webhook delivery still require verification.
+
 ## Release checklist
 
 - [ ] From the Wrangler-deployed dashboard, a Firebase user can sign in, see their Convex projects, and reload a protected deep link. A token expired during use is refreshed, and signing out clears the protected view. Another project’s data is inaccessible in Convex and through the media API.
