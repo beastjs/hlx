@@ -50,6 +50,10 @@ bunx wrangler deploy --config wrangler.media-linux.jsonc \
 
 Build the frontend with the staging Firebase public config, `PUBLIC_CONVEX_URL`, and `PUBLIC_HLX_MEDIA_ORIGIN=https://hlx-media-staging.phtn458.workers.dev`. Deploy it with `bunx wrangler deploy --env ''`. [Frontend deployment](p07-deployment.md)
 
+## First beta project
+
+Use **HLX Beta 01** on staging for the first external tester. The existing **HLX Pilot** owner owns this project, which starts with the default upload and storage limits. Create the tester’s invite from this project. If they need an API key or a webhook, configure it in the same project so their integration stays scoped to their media.
+
 ## Run a pilot upload
 
 On the project owner's dashboard, use **Project invites** to create a link for the developer's Google account email. Share the link with that developer. The link expires after seven days and grants the member role when the invited account accepts it. Pending links can be revoked from the same section.
