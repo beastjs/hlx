@@ -102,6 +102,11 @@ See the [P02 setup and API reference](p02-foundation.md) for configuration and l
 - The R2 origin refused unsigned access. Private playlists used `no-store`, and unsigned and expired grants were refused. After deletion, playback discovery returned 404 immediately. The three warmed public HLS URLs returned 404 by the 62.3-second sample with 2.5-second polling. R2 originals and renditions were absent at the 23-second check.
 - The operator metrics endpoint showed an average of 24.846 seconds from upload completion to readiness across two normal pilot encodes. A synthetic player-error report incremented only the owning project's count. Three cache hits on a 140-byte manifest attributed 420 cache bytes to its project. Convex added those bytes to the project's total delivery counter. The other project's cache counter stayed at zero.
 
+### Beta integration rehearsal on December 11, 2026
+
+- The pilot owner's published video played in signed-out Chrome from a page served on a separate origin.
+- A fresh developer key uploaded and published test asset `1760ce0f-98c8-497b-aab9-7cf2e77066dd`. The temporary HTTPS receiver refused unsigned requests and verified the HMAC on `asset.ready` event `4fe990a5-60d6-4276-ada1-0dcb980031eb` for that asset. The smoke run deleted the asset and both temporary keys were revoked.
+
 ## Release checklist
 
 - [x] From the Wrangler-deployed dashboard, a Firebase user can sign in, see their Convex projects, and reload a protected deep link. A token expired during use is refreshed, and signing out clears the protected view. Another project’s data is inaccessible in Convex and through the media API.
