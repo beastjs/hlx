@@ -15,8 +15,8 @@ bun run dev
 The frontend opens at `http://127.0.0.1:3000`. Run the spike API alongside it
 and open `/spike` in development to upload an MP4 and preview the HLS output. [P01 setup and API contracts](docs/p01-spike.md)
 
-The pilot media API runs separately with Firebase, Convex, and Postgres.
-[P02 setup and API reference](docs/p02-foundation.md)
+The pilot uses Firebase Auth, Convex, private R2 buckets, and a Linux runner for the media API and FFmpeg.
+[Pilot quickstart](docs/pilot-quickstart.md) · [Media API reference](docs/p02-foundation.md)
 
 The pilot dashboard and public player deploy as Cloudflare Workers Static Assets.
 [P07 frontend and deployment](docs/p07-deployment.md)

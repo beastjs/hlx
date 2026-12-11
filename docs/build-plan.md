@@ -15,7 +15,7 @@ Later phases can add live streaming, DRM, private third-party embeds, and billin
 
 ## Architecture
 
-The dashboard, public embed, and Convex project access have passed local checks. The diagram shows the approved Cloudflare pilot topology. R2 uploads, Convex media state, and the Container deployment are being connected and verified.
+The dashboard, public embed, and upload-to-playback flow have passed local checks. Staging uses a Linux media runner and a Cloudflare Tunnel.
 
 ```mermaid
 flowchart LR
@@ -27,23 +27,27 @@ flowchart LR
     customer["Customer webhook endpoint"]
 
     subgraph cloudflare["Cloudflare"]
-        edge["Worker + static assets<br/>Wrangler deployment"]
-        coordinator["Durable Object<br/>Container lifecycle"]
-        subgraph container["Cloudflare Container"]
-            api["Bun media API"]
-            encoder["FFmpeg worker"]
-            webhook["Webhook dispatcher"]
-        end
+        frontend["Dashboard Worker<br/>Static assets via Wrangler"]
+        edge["Media Worker<br/>API forwarding and public HLS cache"]
+        tunnel["Cloudflare Tunnel"]
         r2["Private R2 buckets<br/>Originals, HLS and posters"]
+    end
+
+    subgraph linux["Linux media runner"]
+        api["Bun media API"]
+        encoder["FFmpeg worker"]
+        webhook["Webhook dispatcher"]
     end
 
     dashboard -->|Sign in| firebase
     dashboard -->|Project queries with Firebase ID token| convex
-    dashboard -->|HTTPS requests and resumable chunks| edge
-    viewer -->|Embed page and HLS requests| edge
+    dashboard -->|Load app| frontend
+    dashboard -->|API requests and resumable chunks| edge
+    viewer -->|Load embed| frontend
+    viewer -->|Request HLS| edge
     developer -->|Project API key| edge
-    edge -->|Media routes| coordinator
-    coordinator -->|Start and forward requests| api
+    edge -->|HTTPS upstream| tunnel
+    tunnel -->|Loopback port 3050| api
     api -->|Asset and upload state| convex
     api -->|Multipart uploads and playback reads| r2
     encoder <-->|Leased jobs and results| convex
@@ -52,7 +56,7 @@ flowchart LR
     webhook -->|Signed events| customer
 ```
 
-[Cloudflare Containers](https://developers.cloudflare.com/containers/get-started/) · [Durable Objects](https://developers.cloudflare.com/durable-objects/) · [R2 multipart uploads](https://developers.cloudflare.com/r2/objects/upload-objects/)
+[Cloudflare Tunnel](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) · [R2 multipart uploads](https://developers.cloudflare.com/r2/objects/upload-objects/)
 
 ## Stack
 
@@ -63,14 +67,14 @@ flowchart LR
 | Data | Convex owns profiles, projects, memberships, preferences, API keys, assets, upload receipts, processing jobs, and webhook state. Its custom JWT provider validates Firebase ID tokens. [Convex JavaScript clients](https://docs.convex.dev/client/javascript/overview) · [Custom JWT provider](https://docs.convex.dev/auth/advanced/custom-jwt) |
 | Browser uploads | Mux’s `@mux/upchunk` sends 8 MiB chunks to the media API. The API records each accepted part in Convex and completes the corresponding R2 multipart upload. [UpChunk](https://github.com/muxinc/upchunk) · [R2 multipart uploads](https://developers.cloudflare.com/r2/objects/upload-objects/) |
 | Playback | Bundle Video.js v10’s HTML components and point them at HLX HLS URLs. Mux recommends Video.js for new web projects and has moved Mux Player for Web into maintenance mode. [Video.js self-hosting](https://videojs.org/docs/framework/html/guides/self-hosting) · [Mux announcement](https://www.mux.com/blog/video-js-v10-is-ready-for-your-mux-videos) |
-| Media API and processing | A Cloudflare Durable Object manages the Cloudflare Container. Bun serves the API in the Container and runs native FFmpeg on leased jobs. FFmpeg generates aligned HLS renditions and a poster, preserving the source aspect ratio. [Cloudflare Containers](https://developers.cloudflare.com/containers/get-started/) · [FFmpeg HLS packaging](https://ffmpeg.org/ffmpeg-formats.html#hls-2) |
+| Media API and processing | Bun serves the API on Linux and runs native FFmpeg on leased jobs. The media Worker forwards requests through Cloudflare Tunnel. FFmpeg generates aligned HLS renditions and a poster, preserving the source aspect ratio. [FFmpeg HLS packaging](https://ffmpeg.org/ffmpeg-formats.html#hls-2) |
 | Delivery | R2 buckets hold originals and HLS privately. The media API checks an asset-scoped signed path for private playback. Published HLS can be cached at the edge. |
 
 ## Identity and deployment
 
 1. The dashboard signs users in with Firebase and supplies refreshed ID tokens to the Convex client and the media API. Configure Convex’s custom JWT provider with RS256, the Firebase project ID as the audience, `https://securetoken.google.com/<firebase-project-id>` as the issuer, and Google’s Firebase signing keys as the JWKS. Key profile lookups by the verified issuer and subject. [Convex custom JWT provider](https://docs.convex.dev/auth/advanced/custom-jwt) · [Firebase ID token claims](https://firebase.google.com/docs/auth/admin/verify-id-tokens) · [Firebase JWKS](https://www.googleapis.com/service_accounts/v1/jwk/securetoken%40system.gserviceaccount.com)
 2. Convex checks membership before serving project data. For a dashboard API request, the media API validates the Firebase token, then checks the caller’s current membership in Convex using that identity. It scopes the media operation to the authorized project. Each developer API key identifies its own project.
-3. The Cloudflare build uses the Firebase public web configuration, the Convex deployment URL, and the media API origin for its environment. Keep the Convex service token, R2 credentials, and playback signing secret on the backend. The Worker routes browser API and media requests to the Container.
+3. The Cloudflare build uses the Firebase public web configuration, the Convex deployment URL, and the media API origin for its environment. Keep the Convex service token, R2 credentials, and playback signing secret on Linux. The media Worker forwards browser API and media requests through the tunnel.
 
 ## Asset flow
 

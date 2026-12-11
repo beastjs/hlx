@@ -1,5 +1,7 @@
 # P01 upload-to-playback spike
 
+This runbook covers the original local media spike. Current pilot setup uses Convex and R2. [Pilot quickstart](pilot-quickstart.md)
+
 The Beast frontend uploads an MP4 directly to a Cloud Storage resumable session using UpChunk. After the browser finishes, the API verifies the stored object size and starts FFmpeg. The page polls for readiness and plays the master HLS playlist with Video.js v10. The spike packages HLS segments as fragmented MP4 for the Video.js SPF playback component. [Video.js HLS component](https://videojs.org/docs/framework/html/reference/components/hls-video)
 
 The API binds to loopback and keeps asset state in memory. Restarting it discards the asset records. It uses a local temporary directory for transcoded media and a `spike/` prefix in the selected bucket for original uploads. Keep the API local and use a dedicated test bucket with an expiration policy for that prefix.

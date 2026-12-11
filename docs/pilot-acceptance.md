@@ -30,7 +30,7 @@ The [P01 runbook](p01-spike.md) includes local results and the procedure for sta
 See the [P02 setup and API reference](p02-foundation.md) for configuration and local verification.
 
 - [ ] Configure Convex to verify ID tokens from the environment’s Firebase project. Add profiles, projects, memberships, and preferences. Derive the caller’s identity from the verified token and check current membership for project reads and writes.
-- [ ] Accept Firebase ID tokens from dashboard clients and check project membership in Convex. Keep project-scoped keys for developer integrations. Store media records and job and event state in Postgres using the Convex project ID.
+- [ ] Accept Firebase ID tokens from dashboard clients and check project membership in Convex. Keep project-scoped keys for developer integrations. Store media records, processing jobs, and events in Convex.
 - [ ] Implement authenticated asset list, detail, publish, and delete requests. Allow publication only for ready assets. Make delete mark the asset unavailable and hand off media cleanup to P05.
 - [ ] Scope lookups and mutations to the caller’s project. Return stable asset IDs and status to API clients and the dashboard.
 
@@ -38,11 +38,11 @@ See the [P02 setup and API reference](p02-foundation.md) for configuration and l
 
 ## P03 — Resumable upload and job enqueue
 
-- [ ] Add an authenticated upload creation endpoint that returns the upload ID, asset ID, and resumable session URL. Open browser sessions with the allowed dashboard origin so direct GCS uploads work from the Cloudflare app. Provide an UpChunk module with progress, recovery, and actionable errors for P07.
-- [ ] Validate the finalized object’s identity and size before enqueueing. Keep upload session URLs out of logs and use the object key and generation to deduplicate finalization events.
+- [ ] Add an authenticated upload endpoint that returns the upload ID, asset ID, session URL, and upload token. Transfer UpChunk requests through the Linux runner to R2 and show progress, recovery, and errors on the dashboard.
+- [ ] Validate the finalized R2 object’s ETag and size before enqueueing. Keep upload tokens out of logs and commit part receipts and finalization idempotently.
 - [ ] Persist the upload completion time and transition to `queued` with the job record so a retry can recover a failed handoff.
 
-**Pass when** a paused or briefly disconnected browser upload completes in the same session, two deliveries of the finalization event produce one processing job, and an oversized input does not reach the worker.
+**Pass when** a paused or briefly disconnected browser upload completes in the same session, repeating an accepted part or finalization produces one processing job, and an oversized input does not reach FFmpeg.
 
 ## P04 — Transcoding worker
 
@@ -54,7 +54,7 @@ See the [P02 setup and API reference](p02-foundation.md) for configuration and l
 
 ## P05 — Private playback, public embeds, and deletion
 
-- [ ] Serve ready assets through the CDN. Issue short-lived private playback access to authorized project members from the deployed dashboard. Verify that the dashboard and private media hosts are same-site when using signed cookies. Scope access to the asset’s master and variant playlists, segments, and poster.
+- [ ] Serve ready assets through the media Worker. Issue short-lived signed paths to authorized members and scope them to the asset’s master and variant playlists, segments, and poster.
 - [ ] Expose an iframe player for published assets that works on a separate site. Confirm the private storage origin cannot be accessed directly by viewers.
 - [ ] On deletion, stop issuing playback access and handle CDN invalidation or expiry. Document and verify separate deadlines for disabling existing playback URLs and removing stored outputs and source media.
 - [ ] Record player errors and attribute CDN delivery bytes to the owning project. Make both metrics visible to the pilot operator.
@@ -79,7 +79,8 @@ See the [P02 setup and API reference](p02-foundation.md) for configuration and l
 
 ## P08 — Quickstart and integrated release checks
 
-- [ ] Write a copyable quickstart covering dashboard sign-in, API credentials, webhook setup and signature verification, upload creation and transfer, publication, and embedding. Run it on the Cloudflare staging app with a fresh project and an independent host page.
+- [x] Write a copyable quickstart covering dashboard sign-in, API credentials, the Linux service, webhook setup, upload, publication, and embedding. [Pilot quickstart](pilot-quickstart.md)
+- [ ] Run the quickstart on the Cloudflare staging app with a fresh project and an independent host page.
 - [ ] Run `bun run check` and the backend verification commands added by the implementation agents. Record the build or revision, staging environment, browser versions, asset and event IDs, and observed results without including access tokens or session URLs.
 - [ ] Surface time from upload completion to asset readiness using the recorded timestamps. Run the release checklist below and save evidence links where the coordinator can access them.
 

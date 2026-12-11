@@ -13,6 +13,8 @@ bunx wrangler deploy --env '' --dry-run
 bunx wrangler dev --env ''
 ```
 
-The `dist/` directory is served as a single-page app. `/projects/{projectId}` reloads directly, and `/embed/{playbackId}` loads a public player without a Firebase session. The signed-in dashboard uses Firebase and Convex for membership, then obtains a Firebase ID token for requests to the media API. The browser sends video bytes directly to Cloud Storage.
+The `dist/` directory is served as a single-page app. `/projects/{projectId}` reloads directly, and `/embed/{playbackId}` loads a public player without a Firebase session. The signed-in dashboard uses Firebase and Convex for membership, then obtains a Firebase ID token for requests to the media API. UpChunk sends video chunks through the media Worker to the Linux runner, which writes them to R2.
 
 Deploy a build with the verified staging configuration using `bunx wrangler deploy --env ''` for the supplied hostname or `bunx wrangler deploy --env staging` for the `hlx-staging` Worker. Use an independent host page to verify public embedding. [Cloudflare SPA routing](https://developers.cloudflare.com/workers/static-assets/routing/single-page-application/)
+
+Run the media gateway with `wrangler.media-linux.jsonc` and the [Linux runner setup](pilot-quickstart.md#start-the-linux-runner). The alternative `wrangler.media.jsonc` configuration uses Cloudflare Containers and Durable Objects with Workers Paid. [Containers pricing](https://developers.cloudflare.com/containers/platform/pricing/)

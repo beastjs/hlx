@@ -1,0 +1,47 @@
+# HLX pilot quickstart
+
+The staging dashboard uses `https://hlx.phtn458.workers.dev`. Its media API uses `https://hlx-media-staging.phtn458.workers.dev` and forwards requests to the Linux runner through Cloudflare Tunnel. Firebase handles sign-in, Convex holds project and media state, and R2 holds the original files and HLS output.
+
+## Configure staging services
+
+1. On the designated Convex deployment, set `FIREBASE_PROJECT_ID` to the staging Firebase project ID. Set `HLX_MEDIA_SERVICE_TOKEN` to a random secret of at least 32 bytes. Use the same token on the Linux runner. The runner uses the Convex deployment URL for membership queries and its Convex HTTP Actions URL for media operations.
+2. Create private R2 Standard buckets `hlx-staging-originals` and `hlx-staging-renditions`. Use an R2 token with Object Read & Write access scoped to those buckets. Put its key ID and secret in `.env.media` on the runner. [R2 authentication](https://developers.cloudflare.com/r2/api/tokens/)
+3. Authorize the dashboard hostname in the Firebase project's Auth settings. Provision two separate Convex projects for two Firebase users so the pilot can check project isolation. [Media API reference](p02-foundation.md)
+
+## Start the Linux runner
+
+Place the checkout at `~/hlx`, install Bun at `~/.bun/bin/bun`, and make FFmpeg and FFprobe available in the system path. Copy `.env.media.example` to `.env.media` and fill in the Convex, Firebase, playback signing, and R2 settings. Keep the API bound to `127.0.0.1:3050`.
+
+```sh
+bun install --frozen-lockfile --production
+install -Dm644 infra/hlx-media.service "$HOME/.config/systemd/user/hlx-media.service"
+systemctl --user daemon-reload
+systemctl --user enable --now hlx-media.service
+curl --fail http://127.0.0.1:3050/internal/health
+```
+
+A Docker host can run the same service with `docker compose -f compose.media.yaml up -d --build`.
+
+## Connect Cloudflare
+
+For a staging session, run `cloudflared tunnel --url http://127.0.0.1:3050` on Linux and keep it running. Set `HLX_TUNNEL_URL` to the HTTPS URL it prints. The URL changes when a Quick Tunnel restarts. A named tunnel with a hostname you control provides a stable upstream. [Quick Tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)
+
+```sh
+bunx wrangler deploy --config wrangler.media-linux.jsonc \
+  --var "HLX_MEDIA_UPSTREAM:$HLX_TUNNEL_URL"
+```
+
+Build the frontend with the staging Firebase public config, `PUBLIC_CONVEX_URL`, and `PUBLIC_HLX_MEDIA_ORIGIN=https://hlx-media-staging.phtn458.workers.dev`. Deploy it with `bunx wrangler deploy --env ''`. [Frontend deployment](p07-deployment.md)
+
+## Run a pilot upload
+
+1. Sign in on the dashboard and open the pilot project. Under **Developer API keys**, issue a project key and store it securely. Repeat with a different project to get a second key for the isolation check.
+2. Configure an HTTPS webhook receiver with the signing secret. Upload a video through the dashboard, wait for `asset.ready`, preview it, and publish it. Paste the copied iframe into a page on another origin. [Webhook verification](p02-foundation.md#webhook-delivery)
+3. Run the automated smoke check with an MP4 larger than 8 MiB and the two pilot keys available as `HLX_SMOKE_API_KEY` and `HLX_SMOKE_OTHER_API_KEY`.
+
+```sh
+HLX_SMOKE_MEDIA_ORIGIN=https://hlx-media-staging.phtn458.workers.dev \
+  bun run pilot:smoke ./sample.mp4
+```
+
+The smoke check repeats a multipart chunk, waits for HLS, verifies project isolation and private playback, publishes the video, and deletes its own test asset. Run the browser and webhook checks separately for staging sign-off. [Pilot acceptance](pilot-acceptance.md)
