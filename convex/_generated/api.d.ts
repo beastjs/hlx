@@ -10,6 +10,7 @@
 
 import type * as http from "../http.js";
 import type * as identity from "../identity.js";
+import type * as mediaAlerts from "../mediaAlerts.js";
 import type * as mediaAssets from "../mediaAssets.js";
 import type * as mediaJobs from "../mediaJobs.js";
 import type * as mediaModel from "../mediaModel.js";
@@ -28,6 +29,7 @@ import type {
 declare const fullApi: ApiFromModules<{
   http: typeof http;
   identity: typeof identity;
+  mediaAlerts: typeof mediaAlerts;
   mediaAssets: typeof mediaAssets;
   mediaJobs: typeof mediaJobs;
   mediaModel: typeof mediaModel;

@@ -8,7 +8,8 @@ export const jobKind = v.union(v.literal('transcode'), v.literal('cleanup'))
 export const webhookOutcome = v.union(v.literal('delivered'), v.literal('retry'), v.literal('failed'))
 const jobState = v.union(v.literal('queued'), v.literal('running'), v.literal('done'), v.literal('failed'))
 const deliveryState = v.union(v.literal('pending'), v.literal('sending'), v.literal('delivered'), v.literal('failed'))
-const eventType = v.union(v.literal('asset.ready'), v.literal('asset.failed'))
+export const eventType = v.union(v.literal('asset.ready'), v.literal('asset.failed'))
+export const alertKind = v.union(v.literal('stalled_encode'), v.literal('failed_webhook'))
 const partBinding = v.object({ offset: v.number(), size: v.number(), partNumber: v.number(), digest: v.string() })
 
 export default defineSchema({
@@ -87,9 +88,13 @@ export default defineSchema({
     state: jobState,
     attempts: v.number(),
     availableAt: v.number(),
+    startedAt: v.optional(v.number()),
+    stallAlerted: v.optional(v.literal(true)),
   }).index('by_job_id', ['jobId'])
     .index('by_asset_and_kind', ['assetId', 'kind'])
-    .index('by_kind_and_state_and_available', ['kind', 'state', 'availableAt']),
+    .index('by_kind_and_state_and_available', ['kind', 'state', 'availableAt'])
+    .index('by_kind_state_stall_and_available', ['kind', 'state', 'stallAlerted', 'availableAt'])
+    .index('by_kind_state_stall_and_started', ['kind', 'state', 'stallAlerted', 'startedAt']),
   mediaEvents: defineTable({
     eventId: v.string(),
     assetId: v.string(),
@@ -107,8 +112,10 @@ export default defineSchema({
     state: deliveryState,
     attempts: v.number(),
     availableAt: v.number(),
+    alertRecorded: v.optional(v.literal(true)),
   }).index('by_event_id', ['eventId'])
-    .index('by_state_and_available', ['state', 'availableAt']),
+    .index('by_state_and_available', ['state', 'availableAt'])
+    .index('by_state_alert_and_available', ['state', 'alertRecorded', 'availableAt']),
   mediaWebhookAttempts: defineTable({
     eventId: v.string(),
     attempt: v.number(),
@@ -122,4 +129,16 @@ export default defineSchema({
     cacheBytes: v.optional(v.number()),
     errors: v.number(),
   }).index('by_project_and_day', ['projectId', 'day']),
+  mediaAlerts: defineTable({
+    projectId: v.id('projects'),
+    sourceId: v.string(),
+    kind: alertKind,
+    assetId: v.string(),
+    detectedAt: v.number(),
+    resolvedAt: v.union(v.number(), v.null()),
+    eventType: v.union(eventType, v.null()),
+    status: v.union(v.number(), v.null()),
+    attempts: v.number(),
+  }).index('by_kind_and_source', ['kind', 'sourceId'])
+    .index('by_project_and_resolved_and_detected', ['projectId', 'resolvedAt', 'detectedAt']),
 })

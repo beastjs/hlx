@@ -1,5 +1,6 @@
 import { ConvexError, v } from 'convex/values'
 import { internalMutation, internalQuery } from './_generated/server'
+import { resolveStalledEncode } from './mediaAlerts'
 import { assetId, assetView, getAsset, jobForAsset, projectAsset, projectId, publicAsset, queueMediaJob } from './mediaModel'
 
 const output = v.union(v.object({ prefix: v.string(), projectId }), v.null())
@@ -154,6 +155,7 @@ export const deleteAsset = internalMutation({
     const now = Date.now()
     const transcode = await jobForAsset(ctx.db, assetId, 'transcode')
     const cleanupAt = transcode?.state === 'running' ? Math.max(now, transcode.availableAt) : now
+    if (transcode?.stallAlerted) await resolveStalledEncode(ctx.db, transcode.jobId, now)
     if (transcode?.state === 'queued') await ctx.db.patch('mediaJobs', transcode._id, { state: 'done' })
     await ctx.db.patch('mediaAssets', asset._id, { deletedAt: now })
     await queueMediaJob(ctx, jobId, assetId, 'cleanup', cleanupAt)

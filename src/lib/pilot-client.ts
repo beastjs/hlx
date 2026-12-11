@@ -1,4 +1,4 @@
-import { ConvexHttpClient } from 'convex/browser'
+import { ConvexClient, ConvexHttpClient } from 'convex/browser'
 import type { FunctionReturnType } from 'convex/server'
 import type { User } from 'firebase/auth'
 import { ConvexError } from 'convex/values'
@@ -56,6 +56,23 @@ export async function acceptProjectInvite(user: User, token: string) {
 
 export function inviteError(reason: unknown, fallback: string) {
   return reason instanceof ConvexError && typeof reason.data === 'string' ? reason.data : fallback
+}
+
+export type ProjectAlert = FunctionReturnType<typeof api.mediaAlerts.list>[number]
+
+export function watchProjectAlerts(user: User, projectId: Project['projectId'],
+  onUpdate: (alerts: ProjectAlert[]) => void, onError: () => void) {
+  if (!convexUrl) {
+    onError()
+    return
+  }
+  const client = new ConvexClient(convexUrl)
+  client.setAuth(({ forceRefreshToken }) => user.getIdToken(forceRefreshToken).catch(() => null))
+  const unsubscribe = client.onUpdate(api.mediaAlerts.list, { projectId }, onUpdate, onError)
+  return () => {
+    unsubscribe()
+    void client.close()
+  }
 }
 
 async function checked<T>(response: Response): Promise<T> {

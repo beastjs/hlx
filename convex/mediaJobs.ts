@@ -1,6 +1,7 @@
 import { v } from 'convex/values'
 import type { Doc } from './_generated/dataModel'
 import { internalMutation, internalQuery } from './_generated/server'
+import { resolveStalledEncode } from './mediaAlerts'
 import { appendMediaEvent, getAsset, jobForAsset, projectId, type MediaDb } from './mediaModel'
 import { jobKind } from './schema'
 
@@ -51,6 +52,7 @@ export const claimJob = internalMutation({
 
       const asset = await getAsset(db, job.assetId)
       if (!asset || (kind === 'transcode' && asset.deletedAt !== null) || (kind === 'cleanup' && asset.deletedAt === null)) {
+        if (job.stallAlerted) await resolveStalledEncode(db, job.jobId, now)
         await db.patch('mediaJobs', job._id, { state: 'done' })
         continue
       }
@@ -63,7 +65,11 @@ export const claimJob = internalMutation({
       }
 
       const attempt = job.attempts + 1
-      await db.patch('mediaJobs', job._id, { state: 'running', attempts: attempt, availableAt: now + leaseMs })
+      if (job.stallAlerted) await resolveStalledEncode(db, job.jobId, now)
+      await db.patch('mediaJobs', job._id, {
+        state: 'running', attempts: attempt, availableAt: now + leaseMs, stallAlerted: undefined,
+        startedAt: kind === 'transcode' ? now : undefined,
+      })
       if (kind === 'transcode') await db.patch('mediaAssets', asset._id, { state: 'processing' })
       const upload = await db.query('mediaUploads').withIndex('by_asset_id', index => index.eq('assetId', asset.assetId)).unique()
       return {
@@ -125,14 +131,17 @@ export const finishTranscode = internalMutation({
 
     if (job.state === 'done' && result.state === 'ready' && asset.deletedAt === null && asset.outputPrefix === result.prefix) return true
     if (!hasLease(job, attempt, now)) return false
+    if (job.stallAlerted) await resolveStalledEncode(ctx.db, jobId, now)
     if (asset.deletedAt !== null) {
-      await ctx.db.patch('mediaJobs', job._id, { state: 'done' })
+      await ctx.db.patch('mediaJobs', job._id, { state: 'done', startedAt: undefined, stallAlerted: undefined })
       return false
     }
 
     if (result.state === 'queued') {
       await ctx.db.patch('mediaAssets', asset._id, { state: 'queued' })
-      await ctx.db.patch('mediaJobs', job._id, { state: 'queued', availableAt: now + Math.min(300, 2 ** attempt) * 1000 })
+      await ctx.db.patch('mediaJobs', job._id, {
+        state: 'queued', availableAt: now + Math.min(300, 2 ** attempt) * 1000, startedAt: undefined, stallAlerted: undefined,
+      })
       return true
     }
 
@@ -142,7 +151,9 @@ export const finishTranscode = internalMutation({
       await ctx.db.patch('mediaAssets', asset._id, { state: 'failed', failureReason: result.reason })
     }
     await appendMediaEvent(ctx, asset, eventId, result.state, now)
-    await ctx.db.patch('mediaJobs', job._id, { state: result.state === 'ready' ? 'done' : 'failed' })
+    await ctx.db.patch('mediaJobs', job._id, {
+      state: result.state === 'ready' ? 'done' : 'failed', startedAt: undefined, stallAlerted: undefined,
+    })
     return true
   },
 })

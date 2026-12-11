@@ -1,5 +1,6 @@
 import { ConvexError, v } from 'convex/values'
 import { internalMutation } from './_generated/server'
+import { recordWebhookFailure } from './mediaAlerts'
 import { endpointByProject, projectId, type MediaDb } from './mediaModel'
 import { webhookOutcome } from './schema'
 
@@ -37,7 +38,8 @@ export const claimWebhook = internalMutation({
     const event = await db.query('mediaEvents').withIndex('by_event_id', index => index.eq('eventId', delivery.eventId)).unique()
     const endpoint = event ? await endpointByProject(db, event.projectId) : null
     if (!event || !endpoint) {
-      await db.patch('mediaWebhookDeliveries', delivery._id, { state: 'failed' })
+      await db.patch('mediaWebhookDeliveries', delivery._id, { state: 'failed', alertRecorded: true })
+      if (event) await recordWebhookFailure(db, event.eventId, delivery.attempts, null, now)
       return null
     }
     const attempt = delivery.attempts + 1
@@ -60,8 +62,10 @@ export const finishWebhook = internalMutation({
     await db.patch('mediaWebhookDeliveries', delivery._id, {
       state: outcome === 'retry' ? 'pending' : outcome,
       availableAt: now + Math.min(300, 5 * 2 ** attempt) * 1000,
+      ...(outcome === 'failed' ? { alertRecorded: true as const } : {}),
     })
     await db.insert('mediaWebhookAttempts', { eventId, attempt, status, outcome })
+    if (outcome === 'failed') await recordWebhookFailure(db, eventId, attempt, status, now)
     return true
   },
 })

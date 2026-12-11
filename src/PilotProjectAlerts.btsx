@@ -1,0 +1,41 @@
+import { useEffect, useState } from 'octane'
+import type { User } from 'firebase/auth'
+import { watchProjectAlerts, type Project, type ProjectAlert } from './lib/pilot-client'
+
+module
+  interface Props { projectId: Project['projectId']; user: User }
+
+props { projectId, user }: Props
+
+setup
+  const [alerts, setAlerts] = useState<ProjectAlert[] | null>(null);
+  const [error, setError] = useState(false);
+
+  useEffect(() => {
+    setAlerts(null);
+    setError(false);
+    return watchProjectAlerts(user, projectId,
+      rows => { setAlerts(rows); setError(false); },
+      () => { setAlerts(null); setError(true); });
+  }, [projectId, user.uid]);
+
+section.keys-panel(aria-labelledby="project-alerts")
+  h3#project-alerts Project alerts
+  div(aria-live="polite")
+    if error
+      p.error Could not refresh project alerts.
+    elseif alerts === null
+      p Loading alerts…
+    elseif alerts.length === 0
+      p No active alerts.
+    if alerts && alerts.length > 0
+      ul.asset-list
+        each alert in alerts key alert.id
+          li.asset-card
+            div.asset-details
+              strong #{alert.kind === 'stalled_encode' ? 'Encode stalled' : 'Webhook delivery failed'}
+              p
+                code #{alert.assetId}
+              if alert.kind === 'failed_webhook'
+                p #{alert.eventType} · #{alert.attempts} #{alert.attempts === 1 ? 'attempt' : 'attempts'} · #{alert.status === null ? 'No HTTP response' : 'HTTP ' + alert.status}
+            time(datetime={new Date(alert.detectedAt).toISOString()}) #{new Date(alert.detectedAt).toLocaleString()}

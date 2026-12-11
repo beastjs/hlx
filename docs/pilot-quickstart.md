@@ -54,6 +54,8 @@ Build the frontend with the staging Firebase public config, `PUBLIC_CONVEX_URL`,
 
 On the project owner's dashboard, use **Project invites** to create a link for the developer's Google account email. Share the link with that developer. The link expires after seven days and grants the member role when the invited account accepts it. Pending links can be revoked from the same section.
 
+Owners can check **Project alerts** for encodes that have waited five minutes to start, had an expired processing lease for at least one minute, or run for 45 minutes on the same attempt. Stalled alerts clear when an attempt finishes, a new attempt starts, or the video is deleted. Webhook alerts appear once delivery stops retrying and show the event, attempt count, and last response status.
+
 1. Sign in on the dashboard and open the pilot project. Under **Developer API keys**, issue a project key and store it securely. Repeat with a different project to get a second key for the isolation check.
 2. Configure an HTTPS webhook receiver with the signing secret. Upload a video through the dashboard, wait for `asset.ready`, preview it, and publish it. Paste the copied iframe into a page on another origin. [Webhook verification](p02-foundation.md#webhook-delivery)
 3. Run the automated smoke check with an MP4 larger than 8 MiB and the two pilot keys available as `HLX_SMOKE_API_KEY` and `HLX_SMOKE_OTHER_API_KEY`.
