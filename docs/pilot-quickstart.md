@@ -30,9 +30,12 @@ For a staging session, start a Quick Tunnel on Linux and keep it running. The `r
 cloudflared tunnel --url http://127.0.0.1:3050 --protocol quic --edge-ip-version 4
 ```
 
+Generate a random secret of at least 32 bytes and set `HLX_EDGE_METADATA_TOKEN` in the runner's `.env.media` and a local `.env.media-worker` file for Wrangler. The secret authenticates cache delivery reports. Restart the runner after saving its environment.
+
 ```sh
 bunx wrangler deploy --config wrangler.media-linux.jsonc \
-  --var "HLX_MEDIA_UPSTREAM:$HLX_TUNNEL_URL"
+  --var "HLX_MEDIA_UPSTREAM:$HLX_TUNNEL_URL" \
+  --secrets-file .env.media-worker
 ```
 
 Build the frontend with the staging Firebase public config, `PUBLIC_CONVEX_URL`, and `PUBLIC_HLX_MEDIA_ORIGIN=https://hlx-media-staging.phtn458.workers.dev`. Deploy it with `bunx wrangler deploy --env ''`. [Frontend deployment](p07-deployment.md)

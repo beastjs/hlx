@@ -2,6 +2,7 @@ export async function serveMediaEdge(
   request: Request,
   ctx: ExecutionContext,
   forward: (request: Request) => Promise<Response>,
+  deliver: (response: Response, cacheHit: boolean) => Response = response => response,
 ) {
   const url = new URL(request.url)
   if (!url.pathname.startsWith('/v1/') && !url.pathname.startsWith('/media/')) {
@@ -13,7 +14,7 @@ export async function serveMediaEdge(
   const cacheKey = new Request(`${url.origin}${url.pathname}`)
   if (canCache) {
     const cached = await caches.default.match(cacheKey)
-    if (cached) return cached
+    if (cached) return deliver(cached, true)
   }
 
   const response = await forward(request)
@@ -22,5 +23,5 @@ export async function serveMediaEdge(
     copy.headers.set('Cache-Control', 'public, max-age=60, must-revalidate')
     ctx.waitUntil(caches.default.put(cacheKey, copy))
   }
-  return response
+  return deliver(response, false)
 }

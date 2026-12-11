@@ -33,7 +33,7 @@ export function createConvexStore(rpc: MediaRpc, appOrigin: string) {
   const common: MediaStore = {
     privateOutput: (assetId, projectId) => rpc('privateOutput', { assetId, projectId }),
     publicOutput: playbackId => rpc('publicOutput', { playbackId }),
-    recordPlayback: (projectId, bytes, errors) => rpc('recordPlayback', { projectId, bytes, errors }),
+    recordPlayback: (projectId, bytes, errors, cacheBytes) => rpc('recordPlayback', { projectId, bytes, errors, cacheBytes }),
     resolveKey: token => rpc('resolveKey', { tokenHash: digest(token) }),
     async issueKey(projectId) {
       const id = randomUUID()

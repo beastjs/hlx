@@ -110,6 +110,7 @@ export default defineSchema({
     projectId: v.id('projects'),
     day: v.string(),
     bytes: v.number(),
+    cacheBytes: v.optional(v.number()),
     errors: v.number(),
   }).index('by_project_and_day', ['projectId', 'day']),
 })

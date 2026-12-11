@@ -16,7 +16,7 @@ export const keyPrefix = 'hlx_'
 export interface MediaStore {
   privateOutput(assetId: string, projectId?: string): Promise<MediaOutput | null>
   publicOutput(playbackId: string): Promise<MediaOutput | null>
-  recordPlayback(projectId: string, bytes: number, errors: number): Promise<void>
+  recordPlayback(projectId: string, bytes: number, errors: number, cacheBytes?: number): Promise<void>
   resolveKey(token: string): Promise<string | null>
   issueKey(projectId: string): Promise<{ id: string; token: string }>
   revokeKey(projectId: string, keyId: string): Promise<boolean>

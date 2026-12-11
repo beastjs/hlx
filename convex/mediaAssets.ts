@@ -30,16 +30,21 @@ export const publicOutput = internalQuery({
 })
 
 export const recordPlayback = internalMutation({
-  args: { projectId, bytes: v.number(), errors: v.number() },
+  args: { projectId, bytes: v.number(), errors: v.number(), cacheBytes: v.optional(v.number()) },
   returns: v.null(),
-  handler: async ({ db }, { projectId, bytes, errors }) => {
-    if (!Number.isSafeInteger(bytes) || bytes < 0 || !Number.isSafeInteger(errors) || errors < 0) {
+  handler: async ({ db }, { projectId, bytes, errors, cacheBytes = 0 }) => {
+    if ([bytes, errors, cacheBytes].some(value => !Number.isSafeInteger(value) || value < 0)) {
       throw new ConvexError('Invalid playback counters.')
     }
     const day = new Date().toISOString().slice(0, 10)
     const current = await db.query('mediaPlaybackDaily').withIndex('by_project_and_day', index => index.eq('projectId', projectId).eq('day', day)).unique()
-    if (current) await db.patch('mediaPlaybackDaily', current._id, { bytes: current.bytes + bytes, errors: current.errors + errors })
-    else await db.insert('mediaPlaybackDaily', { projectId, day, bytes, errors })
+    const totals = {
+      bytes: (current?.bytes ?? 0) + bytes,
+      errors: (current?.errors ?? 0) + errors,
+      cacheBytes: (current?.cacheBytes ?? 0) + cacheBytes,
+    }
+    if (current) await db.patch('mediaPlaybackDaily', current._id, totals)
+    else await db.insert('mediaPlaybackDaily', { projectId, day, ...totals })
     return null
   },
 })
@@ -49,7 +54,7 @@ export const projectMetrics = internalQuery({
   returns: v.object({
     windowDays: v.literal(metricsWindowDays),
     readiness: v.object({ sampleCount: v.number(), averageSeconds: v.union(v.number(), v.null()) }),
-    playback: v.object({ originBytes: v.number(), playerErrors: v.number() }),
+    playback: v.object({ originBytes: v.number(), cacheBytes: v.number(), deliveryBytes: v.number(), playerErrors: v.number() }),
   }),
   handler: async ({ db }, { projectId, today }) => {
     const windowStart = today - (metricsWindowDays - 1) * dayMs
@@ -71,11 +76,15 @@ export const projectMetrics = internalQuery({
     }))
     const samples = durations.filter(duration => duration !== null)
     const totalMs = samples.reduce((total, duration) => total + duration, 0)
+    const playback = daily.reduce((total, { bytes, errors, cacheBytes = 0 }) => ({
+      originBytes: total.originBytes + bytes,
+      cacheBytes: total.cacheBytes + cacheBytes,
+      playerErrors: total.playerErrors + errors,
+    }), { originBytes: 0, cacheBytes: 0, playerErrors: 0 })
     return {
       windowDays: metricsWindowDays,
       readiness: { sampleCount: samples.length, averageSeconds: samples.length ? totalMs / samples.length / 1000 : null },
-      playback: daily.reduce((total, { bytes, errors }) => ({ originBytes: total.originBytes + bytes, playerErrors: total.playerErrors + errors }),
-        { originBytes: 0, playerErrors: 0 }),
+      playback: { ...playback, deliveryBytes: playback.originBytes + playback.cacheBytes },
     } as const
   },
 })

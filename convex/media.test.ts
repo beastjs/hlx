@@ -147,11 +147,15 @@ test('project metrics cover only the project and the current seven UTC dates', a
         nextOffset: payload.sizeBytes, partsRecorded: 1, completedAt,
       })
     }
-    await db.insert('mediaPlaybackDaily', { projectId, day: '2026-12-04', bytes: 900, errors: 90 })
+    await db.insert('mediaPlaybackDaily', { projectId, day: '2026-12-04', bytes: 900, cacheBytes: 900, errors: 90 })
     await db.insert('mediaPlaybackDaily', { projectId, day: '2026-12-05', bytes: 100, errors: 1 })
     await db.insert('mediaPlaybackDaily', { projectId, day: '2026-12-11', bytes: 200, errors: 2 })
-    await db.insert('mediaPlaybackDaily', { projectId: other, day: '2026-12-11', bytes: 900, errors: 90 })
+    await db.insert('mediaPlaybackDaily', { projectId: other, day: '2026-12-11', bytes: 900, cacheBytes: 900, errors: 90 })
   })
+  await t.mutation(internal.mediaAssets.recordPlayback, { projectId, bytes: 0, cacheBytes: 300, errors: 0 })
+  await t.mutation(internal.mediaAssets.recordPlayback, { projectId, bytes: 20, errors: 1 })
+  await expect(t.mutation(internal.mediaAssets.recordPlayback, { projectId, bytes: 0, cacheBytes: -1, errors: 0 }))
+    .rejects.toThrow('Invalid playback counters.')
 
   const readMetrics = async () => {
     const response = await t.fetch('/media/store', {
@@ -162,11 +166,13 @@ test('project metrics cover only the project and the current seven UTC dates', a
     return response.json()
   }
   expect(await readMetrics()).toEqual({
-    windowDays: 7, readiness: { sampleCount: 2, averageSeconds: 3 }, playback: { originBytes: 300, playerErrors: 3 },
+    windowDays: 7, readiness: { sampleCount: 2, averageSeconds: 3 },
+    playback: { originBytes: 320, cacheBytes: 300, deliveryBytes: 620, playerErrors: 4 },
   })
   vi.setSystemTime(new Date('2026-12-12T00:00:00Z'))
   expect(await readMetrics()).toEqual({
-    windowDays: 7, readiness: { sampleCount: 1, averageSeconds: 5 }, playback: { originBytes: 200, playerErrors: 2 },
+    windowDays: 7, readiness: { sampleCount: 1, averageSeconds: 5 },
+    playback: { originBytes: 220, cacheBytes: 300, deliveryBytes: 520, playerErrors: 3 },
   })
 })
 

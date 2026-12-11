@@ -20,7 +20,7 @@ Assign one agent to each task and one coordinator to integrate the changes. Star
 The [P01 runbook](p01-spike.md) includes local results and the procedure for staging verification.
 
 - [x] Run a thin upload-to-playback flow using the Beast frontend, UpChunk, a real resumable storage session, FFmpeg, and Video.js v10. Interrupt an upload mid-chunk and check that it recovers with the same session.
-- [ ] Generate a poster and at least two renditions from a source that supports them. Play and seek in Safari and Chrome, and confirm a quality switch by observing requests for both renditions.
+- [x] Generate a poster and at least two renditions from a source that supports them. Play and seek in Safari and Chrome, and confirm a quality switch by observing requests for both renditions.
 - [x] Record the upload and asset API shapes, state transitions, queue payload, output layout, and webhook event envelope for implementation agents. Record the upload limits and accepted inputs with the contracts.
 
 **Pass when** the staging flow has reproducible steps and evidence of upload recovery, browser playback, and rendition switching.
@@ -57,7 +57,7 @@ See the [P02 setup and API reference](p02-foundation.md) for configuration and l
 - [x] Serve ready assets through the media Worker. Issue short-lived signed paths to authorized members and scope them to the asset’s master and variant playlists, segments, and poster.
 - [x] Expose an iframe player for published assets that works on a separate site. Confirm the private storage origin cannot be accessed directly by viewers.
 - [x] On deletion, stop issuing playback access and handle CDN invalidation or expiry. Document and verify separate deadlines for disabling existing playback URLs and removing stored outputs and source media.
-- [ ] Record player errors and attribute CDN delivery bytes to the owning project. Make both metrics visible to the pilot operator.
+- [x] Record player errors and attribute CDN delivery bytes to the owning project. Make both metrics visible to the pilot operator.
 
 **Pass when** a published embed plays on a separate origin, and requests without a valid grant scoped to the asset are denied for every private media resource even after the CDN cache is warm. Old delivery URLs stop serving within the documented deletion window.
 
@@ -94,13 +94,13 @@ See the [P02 setup and API reference](p02-foundation.md) for configuration and l
 
 ### Live staging verification on December 11, 2026
 
-- Revision `cdc1cb2` passed `bun run check`, `bun run test:media`, and `bun run test:convex`. Dashboard version `b97f7ecc-9877-4bb8-99a0-fcb9b07269ea` uses Convex `wooden-sockeye-108`. Media Worker version `44c59459-c7ff-4490-afad-3c826bb4f9f3` reaches `rzsh` via Quick Tunnel. Both private R2 buckets passed read, write, and delete checks. [Dashboard](https://hlx.phtn458.workers.dev) · [Media API](https://hlx-media-staging.phtn458.workers.dev/v1/assets)
+- The build and the media and Convex test suites passed. Dashboard version `b97f7ecc-9877-4bb8-99a0-fcb9b07269ea` uses Convex `wooden-sockeye-108`. Media Worker version `3e0ef5b4-250b-40c3-a99e-2c7ea3cc51b7` reaches `rzsh` via Quick Tunnel. Both private R2 buckets passed read, write, and delete checks. [Dashboard](https://hlx.phtn458.workers.dev) · [Media API](https://hlx-media-staging.phtn458.workers.dev/v1/assets)
 - Two synthetic Firebase accounts each saw only their own Convex project. Chrome 158.0.8127.108 loaded a protected deep link after Firebase SDK sign-in, refreshed the token after a 401, and cleared private state on sign-out. The other project's key could neither read, publish, delete, nor obtain playback access for the test asset.
 - The live API smoke run repeated an 8 MiB part, transcoded a 13 MB MP4, played private and public HLS, and deleted its test asset `0da353d3-15c0-479b-aa4a-6430ff477aa8`. Chrome resumed a deliberately interrupted upload in its original session, opened the private preview, published asset `7bb26105-eaf9-4f9d-8800-7dad115c217b`, copied the responsive iframe, and deleted the asset through the dashboard. Chrome and Playwright WebKit 27.2 played and sought the external iframe and confirmed both quality selections. Safari 27.2 played the same external embed, selected 360p and 720p, and scrubbed to 0:11.
 - Shutting down the service while FFmpeg was encoding forced a new lease. The runner recovered asset `667b56b9-ca3f-444f-b394-7d02533b22d9`, idempotently finalized the upload, and published one playback ID and one R2 rendition set. A local FFmpeg run with an injected transient storage error requeued the first attempt and kept the second output. Live staging kept the silent portrait at 360 × 640 and rejected a corrupt MP4, a source longer than 30 minutes, and an upload request above 2 GB.
 - The temporary receiver verified the HMAC of both event types. `asset.ready` event `35328edb-5e40-4d1c-9b0b-9b1509d5c824` returned 503 on its first delivery and 204 on the retry with the same event ID and body. The receiver accepted `asset.failed` event `bfee71fe-afcf-4aba-86af-e7af1add609e` and refused unsigned requests.
 - The R2 origin refused unsigned access. Private playlists used `no-store`, and unsigned and expired grants were refused. After deletion, playback discovery returned 404 immediately. The three warmed public HLS URLs returned 404 by the 62.3-second sample with 2.5-second polling. R2 originals and renditions were absent at the 23-second check.
-- The operator metrics endpoint showed an average of 24.846 seconds from upload completion to readiness across two normal pilot encodes and 25,196,772 origin bytes. A synthetic player-error report incremented only the owning project's count. Delivery bytes served from the Worker cache still need project attribution.
+- The operator metrics endpoint showed an average of 24.846 seconds from upload completion to readiness across two normal pilot encodes. A synthetic player-error report incremented only the owning project's count. Three cache hits on a 140-byte manifest attributed 420 cache bytes to its project. Convex added those bytes to the project's total delivery counter. The other project's cache counter stayed at zero.
 
 ## Release checklist
 
@@ -110,4 +110,4 @@ See the [P02 setup and API reference](p02-foundation.md) for configuration and l
 - [x] The receiver verifies `asset.ready` and `asset.failed`, and deduplicates a retried delivery by event ID.
 - [x] The owning project can preview a private asset. Another project cannot access its API record or obtain playback access. Unsigned and expired requests fail for cached private playlists and media files.
 - [x] Deleting a published asset removes it from the library and disables its old delivery URLs within the documented window.
-- [ ] The operator can see time from upload completion to playback readiness, playback errors, and delivery volume by project for the staging run.
+- [x] The operator can see time from upload completion to playback readiness, playback errors, and delivery volume by project for the staging run.

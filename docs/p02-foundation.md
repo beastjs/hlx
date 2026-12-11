@@ -20,11 +20,13 @@ Dashboard requests send a Firebase ID token in `Authorization: Bearer …` and s
 | `DELETE /v1/assets/{assetId}` | Marks the asset deleted and enqueues one cleanup job in the same transaction. |
 | `POST /v1/api-keys` | Issues a new key for the signed-in project owner. |
 | `DELETE /v1/api-keys/{keyId}` | Revokes a key in the signed-in owner's project. |
-| `GET /v1/metrics` | Returns recent upload-to-ready samples, average seconds, origin bytes, and player errors for the caller's project. |
+| `GET /v1/metrics` | Returns recent upload-to-ready samples, average seconds, player errors, `originBytes`, `cacheBytes`, and `deliveryBytes` for the caller's project. |
 
 Convex stores accepted multipart receipts. The API reads the final R2 object's size and ETag before committing one processing job. The runner renews a 45-second lease while encoding. A reclaimed attempt writes to its own prefix, and Convex only accepts results from the current lease.
 
 The media Worker caches published HLS for up to 60 seconds. The runner checks private playback on every request and sends `no-store`. Deletion makes playback unavailable at the origin immediately and queues removal of originals and renditions. Staging acceptance verifies the public cache expiry and cleanup separately.
+
+`deliveryBytes` is the sum of `originBytes` and `cacheBytes`. The media Worker reports cache hits to the runner in the background, and the runner updates the owning project's daily Convex counters. The Worker can keep serving cached video if the runner is temporarily unavailable. Delivery reports made during that period may be missed.
 
 ## Webhook delivery
 

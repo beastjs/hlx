@@ -7,6 +7,7 @@ import { createPlayback } from './playback'
 import { createR2 } from './r2'
 import { createR2Ingest, r2PartBytes } from './r2-ingest'
 import { processCleanup, processTranscode } from './worker'
+import { isEdgeRequest } from './edge-headers'
 
 function required(name: string) {
   const value = process.env[name]?.trim()
@@ -57,14 +58,30 @@ if (import.meta.main) {
     const jobs = createConvexJobs(rpc)
     const identifyDashboard = createDashboardIdentity(required('FIREBASE_PROJECT_ID'), required('CONVEX_URL'))
     const ingest = createR2Ingest(store, storage, required('HLX_SOURCE_BUCKET'), mediaOrigin)
+    const edgeToken = process.env.HLX_EDGE_METADATA_TOKEN?.trim()
     const playback = createPlayback(store, storage, { bucket: outputBucket, mediaOrigin, secret: required('HLX_PLAYBACK_SECRET') })
     if (!which('ffmpeg') || !which('ffprobe')) throw new Error('Install FFmpeg and FFprobe for the media container.')
 
     const server = serve({
       hostname: process.env.HLX_MEDIA_HOST ?? '127.0.0.1', port: Number(process.env.HLX_MEDIA_PORT ?? 3050),
       maxRequestBodySize: r2PartBytes,
-      routes: { ...createMediaRoutes(store, identifyDashboard, appOrigin, ingest, playback, projectId => rpc('projectMetrics', { projectId })),
-        '/internal/health': { GET: () => new Response(null, { status: 204 }) } },
+      routes: {
+        ...createMediaRoutes(store, identifyDashboard, appOrigin, ingest, playback, projectId => rpc('projectMetrics', { projectId })),
+        '/internal/health': { GET: () => new Response(null, { status: 204 }) },
+        '/internal/edge-delivery': {
+          POST: async request => {
+            if (!isEdgeRequest(request, edgeToken)) return new Response(null, { status: 401 })
+            const body = await request.json().catch(() => null) as { playbackId?: unknown; bytes?: unknown } | null
+            if (typeof body?.playbackId !== 'string' || !/^[a-f0-9-]{36}$/i.test(body.playbackId) ||
+                typeof body.bytes !== 'number' || !Number.isSafeInteger(body.bytes) || body.bytes < 1) {
+              return new Response(null, { status: 400 })
+            }
+            const asset = await store.publicOutput(body.playbackId)
+            if (asset) await store.recordPlayback(asset.projectId, 0, 0, body.bytes)
+            return new Response(null, { status: 204 })
+          },
+        },
+      },
       fetch: playback.media,
     })
     console.log(`HLX media container listening on port ${server.port}`)
