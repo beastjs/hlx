@@ -24,7 +24,11 @@ A Docker host can run the same service with `docker compose -f compose.media.yam
 
 ## Connect Cloudflare
 
-For a staging session, run `cloudflared tunnel --url http://127.0.0.1:3050` on Linux and keep it running. Set `HLX_TUNNEL_URL` to the HTTPS URL it prints. The URL changes when a Quick Tunnel restarts. A named tunnel with a hostname you control provides a stable upstream. [Quick Tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)
+For a staging session, start a Quick Tunnel on Linux and keep it running. The `rzsh` runner uses QUIC over IPv4 after its HTTP/2 connection dropped during a multipart upload. Set `HLX_TUNNEL_URL` to the HTTPS URL the tunnel prints. Redeploy the media Worker with the new URL whenever the tunnel restarts. A named tunnel with a hostname you control provides a stable upstream. [Quick Tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)
+
+```sh
+cloudflared tunnel --url http://127.0.0.1:3050 --protocol quic --edge-ip-version 4
+```
 
 ```sh
 bunx wrangler deploy --config wrangler.media-linux.jsonc \
