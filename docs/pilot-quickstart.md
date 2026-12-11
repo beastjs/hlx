@@ -50,6 +50,12 @@ bunx wrangler deploy --config wrangler.media-linux.jsonc \
 
 Build the frontend with the staging Firebase public config, `PUBLIC_CONVEX_URL`, and `PUBLIC_HLX_MEDIA_ORIGIN=https://hlx-media-staging.phtn458.workers.dev`. Deploy it with `bunx wrangler deploy --env ''`. [Frontend deployment](p07-deployment.md)
 
+## Staging uptime
+
+The **Staging media uptime** workflow is scheduled every five minutes on a GitHub-hosted runner. It expects HTTP 204 from the named tunnel's health endpoint and HLX's HTTP 401 missing-bearer response from the public media API. It retries a failed probe once and identifies the failing endpoint in the run log. [Workflow runs](https://github.com/beastjs/hlx/actions/workflows/staging-uptime.yml)
+
+If the named tunnel probe fails, check `systemctl --user status hlx-media.service hlx-media-tunnel.service` on the Linux host. When the tunnel passes and the public media API fails, check the Worker logs and its `HLX_MEDIA_UPSTREAM` setting. Enable GitHub Actions notifications for failed runs to receive alerts through GitHub. [Notification settings](https://github.com/settings/notifications)
+
 ## First beta project
 
 Use **HLX Beta 01** on staging for the first external tester. The existing **HLX Pilot** owner owns this project, which starts with the default upload and storage limits. Create the tester’s invite from this project. If they need an API key or a webhook, configure it in the same project so their integration stays scoped to their media.

@@ -1,0 +1,48 @@
+name: Staging media uptime
+
+on:
+  schedule:
+    - cron: '2-59/5 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Probe the named tunnel and the public media API
+        shell: bash
+        run: |
+          probe() {
+            local name=$1 url=$2 expected_status=$3 expected_error=${4:-}
+            local response status body attempt
+            for attempt in 1 2; do
+              if response=$(curl --silent --show-error --connect-timeout 5 --max-time 10 \
+                --max-filesize 16384 --header 'Cache-Control: no-cache' \
+                --write-out '\n%{http_code}' "$url"); then
+                status=${response##*$'\n'}
+                body=${response%$'\n'*}
+                if [[ "$status" == "$expected_status" ]] &&
+                  { [[ -z "$expected_error" ]] || jq -e --arg expected "$expected_error" '.error == $expected' <<< "$body" >/dev/null; }; then
+                  printf '%s passed (HTTP %s).\n' "$name" "$status"
+                  return 0
+                fi
+                printf '%s attempt %s returned HTTP %s. Expected HTTP %s with the health response.\n' \
+                  "$name" "$attempt" "$status" "$expected_status"
+              else
+                printf '%s attempt %s could not complete the request.\n' "$name" "$attempt"
+              fi
+              if [[ "$attempt" == 1 ]]; then sleep 10; fi
+            done
+            printf '::error::%s failed both uptime probes.\n' "$name"
+            return 1
+          }
+
+          failed=0
+          probe 'Linux runner through the named tunnel' \
+            'https://hlx-origin-staging.livesnapsnow.com/internal/health' 204 || failed=1
+          probe 'Public media API through the Worker' \
+            'https://hlx-media-staging.phtn458.workers.dev/v1/limits' 401 'A bearer token is required.' || failed=1
+          exit "$failed"
