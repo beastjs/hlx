@@ -1,0 +1,88 @@
+import { useEffect, useState } from 'octane'
+import type { User } from 'firebase/auth'
+import { inviteClient, inviteError, type Project, type ProjectInvite } from './lib/pilot-client'
+
+module
+  interface Props { projectId: Project['projectId']; user: User }
+
+props { projectId, user }: Props
+
+setup
+  const client = inviteClient(user, projectId);
+  const [invites, setInvites] = useState<ProjectInvite[]>([]);
+  const [shareLink, setShareLink] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState('');
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let current = true;
+    void client.list().then(rows => { if (current) setInvites(rows); })
+      .catch(reason => { if (current) setError(inviteError(reason, 'Could not load pending invites.')); });
+    return () => { current = false; };
+  }, [projectId, user.uid]);
+
+  async function create(event: Event) {
+    event.preventDefault();
+    const form = event.currentTarget as HTMLFormElement;
+    const email = String(new FormData(form).get('email') || '');
+    setBusy(true);
+    setError('');
+    setStatus('');
+    setShareLink('');
+    try {
+      const { token } = await client.create(email);
+      setShareLink(new URL('/invite#' + token, window.location.origin).href);
+      form.reset();
+      setInvites(await client.list());
+    } catch (reason) {
+      setError(inviteError(reason, 'Could not finish creating the invite.'));
+    } finally { setBusy(false); }
+  }
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(shareLink);
+      setStatus('Invite link copied.');
+    } catch {
+      setStatus('Select and copy the invite link.');
+    }
+  }
+
+  async function revoke(inviteId: ProjectInvite['inviteId']) {
+    setBusy(true);
+    setStatus('');
+    setError('');
+    try {
+      await client.revoke(inviteId);
+      setShareLink('');
+      setInvites(rows => rows.filter(row => row.inviteId !== inviteId));
+      setStatus('Invite revoked.');
+    } catch (reason) {
+      setError(inviteError(reason, 'Could not revoke the invite.'));
+    } finally { setBusy(false); }
+  }
+
+section.keys-panel
+  h3 Project invites
+  form(onSubmit={create})
+    label(for="invite-email") Invite by email
+    input#invite-email(name="email" type="email" required maxlength="254")
+    button(type="submit" disabled={busy}) Create invite
+  if shareLink
+    div.invite-actions
+      label(for="invite-link") Invite link
+      input#invite-link(type="text" value={shareLink} readonly)
+      button(type="button" onClick={copy}) Copy invite link
+  if status
+    p(role="status") #{status}
+  if error
+    p.error(role="alert") #{error}
+  if invites.length > 0
+    ul.asset-list
+      each invite in invites key invite.inviteId
+        li.asset-card
+          div
+            p #{invite.email}
+            p Expires #{new Date(invite.expiresAt).toLocaleDateString()}
+          button(type="button" disabled={busy} onClick={() => revoke(invite.inviteId)}) Revoke invite

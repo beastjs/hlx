@@ -1,5 +1,7 @@
 import { ConvexHttpClient } from 'convex/browser'
+import type { FunctionReturnType } from 'convex/server'
 import type { User } from 'firebase/auth'
+import { ConvexError } from 'convex/values'
 import { api } from '../../convex/_generated/api'
 import { maxUploadBytes } from '../spike-contract'
 import { uploadFile, type UploadCallbacks } from './upload-file'
@@ -19,9 +21,13 @@ export type Asset = {
 export type Playback = { manifestUrl: string; posterUrl: string }
 export type Project = Awaited<ReturnType<typeof loadWorkspace>>['projects'][number]
 
-export async function loadWorkspace(user: User) {
+async function signedInConvex(user: User) {
   if (!convexUrl) throw new Error('Convex is not configured.')
-  const client = new ConvexHttpClient(convexUrl, { auth: await user.getIdToken() })
+  return new ConvexHttpClient(convexUrl, { auth: await user.getIdToken() })
+}
+
+export async function loadWorkspace(user: User) {
+  const client = await signedInConvex(user)
   const [profile, first] = await Promise.all([client.query(api.users.viewer, {}), client.query(api.projects.list, {})])
   const projects = [...first.projects]
   let cursor = first.nextCursor
@@ -31,6 +37,25 @@ export async function loadWorkspace(user: User) {
     cursor = page.nextCursor
   }
   return { profile, projects }
+}
+
+export type ProjectInvite = FunctionReturnType<typeof api.projectInvites.list>[number]
+
+export function inviteClient(user: User, projectId: Project['projectId']) {
+  return {
+    list: async () => (await signedInConvex(user)).query(api.projectInvites.list, { projectId }),
+    create: async (email: string) => (await signedInConvex(user)).action(api.projectInvites.create, { projectId, email }),
+    revoke: async (inviteId: ProjectInvite['inviteId']) =>
+      (await signedInConvex(user)).mutation(api.projectInvites.revoke, { projectId, inviteId }),
+  }
+}
+
+export async function acceptProjectInvite(user: User, token: string) {
+  return (await signedInConvex(user)).action(api.projectInvites.accept, { token })
+}
+
+export function inviteError(reason: unknown, fallback: string) {
+  return reason instanceof ConvexError && typeof reason.data === 'string' ? reason.data : fallback
 }
 
 async function checked<T>(response: Response): Promise<T> {

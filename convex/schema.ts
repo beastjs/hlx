@@ -26,6 +26,15 @@ export default defineSchema({
     userId: v.id('users'),
     role: projectRole,
   }).index('by_user_and_project', ['userId', 'projectId']),
+  projectInvites: defineTable({
+    projectId: v.id('projects'),
+    email: v.string(),
+    tokenHash: v.string(),
+    expiresAt: v.number(),
+    state: v.union(v.literal('pending'), v.literal('accepted'), v.literal('revoked')),
+    acceptedBy: v.optional(v.id('users')),
+  }).index('by_token_hash', ['tokenHash'])
+    .index('by_project_and_state_and_expiry', ['projectId', 'state', 'expiresAt']),
   mediaAssets: defineTable({
     assetId: v.string(),
     projectId: v.id('projects'),

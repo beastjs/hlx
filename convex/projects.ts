@@ -4,7 +4,7 @@ import { internalMutation, query, type MutationCtx, type QueryCtx } from './_gen
 import { getViewer, provisionUser } from './identity'
 import { projectRole } from './schema'
 
-function membership(ctx: QueryCtx | MutationCtx, userId: Id<'users'>, projectId: Id<'projects'>) {
+export function membership(ctx: QueryCtx | MutationCtx, userId: Id<'users'>, projectId: Id<'projects'>) {
   return ctx.db.query('memberships')
     .withIndex('by_user_and_project', index => index.eq('userId', userId).eq('projectId', projectId))
     .unique()

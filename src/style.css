@@ -89,6 +89,7 @@ video-skin {
 .dashboard-header,
 .project-nav,
 .asset-actions,
+.invite-actions,
 .keys-panel form {
   display: flex;
   align-items: center;
@@ -111,6 +112,7 @@ video-skin {
 .keys-panel code { overflow-wrap: anywhere; }
 .keys-panel { display: grid; justify-items: start; gap: 0.65rem; }
 .keys-panel input { border: 1px solid var(--border); border-radius: 0.35rem; }
+.invite-actions input { min-width: 12rem; }
 .embed-page { min-height: 100vh; background: #111; color: #eee; }
 .embed-page video-skin { height: 100dvh; }
 .embed-page p { padding: 1rem; }

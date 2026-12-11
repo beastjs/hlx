@@ -2,6 +2,7 @@ import { useEffect, useState } from 'octane'
 import type { User } from 'firebase/auth'
 import { projectClient, type Asset, type Playback, type Project } from './lib/pilot-client'
 import PilotPlayer from './PilotPlayer.btsx'
+import PilotProjectInvites from './PilotProjectInvites.btsx'
 
 module
   interface Props { project: Project; user: User }
@@ -153,6 +154,8 @@ section.project-panel
     button(type="button" onClick={() => setCursor(undefined)}) Latest videos
   if next
     button(type="button" onClick={() => { if (next) setCursor(next); }}) Next page
+  if project.role === 'owner'
+    PilotProjectInvites(projectId={project.projectId} user={user})
   if project.role === 'owner'
     section.keys-panel
       h3 Developer API keys
