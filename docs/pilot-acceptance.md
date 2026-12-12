@@ -169,6 +169,12 @@ On December 13, 2026, staging ran dashboard version `1d8b62f1-ed26-4781-861c-2d5
 - The active upload finished with HTTP 201 and reached `ready`. Its private HLS master playlist, rendition playlist, first segment and poster returned HTTP 200. Deleting the test video left zero open multipart uploads, active assets, active alerts or bytes in use.
 - Type checks, build, 44 Convex tests, 9 media tests and 2 docs tests passed. A controlled clock exercised 73 hours of intermittent progress, full grace periods for existing sessions, repeated failures, expired leases and stale retry requests. A simulated R2 failure verified that cleanup reports failure when multipart abort fails.
 
+### Capacity rehearsal on December 13, 2026
+
+The [two-project staging run](pilot-capacity.md) completed all four uploads and identified two release blockers. A 24-second clip waited 418.167 seconds for the runner. None of 20 measured public playback attempts reached `ended` in Chrome. The earlier playback checks established startup and seeking. Full playback now has a separate check.
+
+The build, type checks, 44 Convex tests, 9 media tests and 2 docs tests passed. The timing sampler tracked the queued job through cleanup. The new Chrome check returned a failing exit code on staging and correctly distinguished a simulated player error from a completed play in local checks.
+
 ## Release checklist
 
 - [x] From the Wrangler-deployed dashboard, a Firebase user can sign in, see their Convex projects, and reload a protected deep link. A token expired during use is refreshed, and signing out clears the protected view. Another project’s data is inaccessible in Convex and through the media API.

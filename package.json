@@ -16,6 +16,8 @@
     "test:docs": "bun test ./scripts/docs.test.ts",
     "test:media": "bun test ./media/runtime.test.ts",
     "pilot:smoke": "bun scripts/pilot-smoke.ts",
+    "pilot:playback": "node scripts/pilot-playback.mjs",
+    "pilot:timing": "bun scripts/pilot-timing.ts",
     "icons:build": "bun scripts/build-icons.ts --svg src/lib/icons/svg --out src/lib/icons/icons.ts",
     "icons:check": "bun scripts/build-icons.ts --svg src/lib/icons/svg --out src/lib/icons/icons.ts --check",
     "icons:unused": "bun scripts/build-icons.ts --svg src/lib/icons/svg --out src/lib/icons/icons.ts --check --unused src"
@@ -55,6 +57,7 @@
     "@types/bun": "^1.4.5",
     "@types/node": "^26.2.0",
     "convex-test": "^0.0.76",
+    "playwright-core": "1.64.1",
     "svgo": "^4.1.0",
     "tailwindcss": "^4.3.3",
     "typescript": "^5.9.3",

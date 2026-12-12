@@ -2,7 +2,9 @@
 
 HLX is a developer-first video hosting API. A customer uploads a video, receives an `asset.ready` webhook, and embeds an adaptive player in their app. The invite-only pilot focuses on video on demand. HLX uses Mux’s open-source browser tools and runs its own upload, processing, and delivery pipeline.
 
-**December 13, 2026** · All eight pilot tasks passed. [Reversible publishing](pilot-acceptance.md#beta-2-staging-verification), [API key management](pilot-acceptance.md#api-key-management-staging-verification), [member management](pilot-acceptance.md#member-management-staging-verification), and [webhook recovery](pilot-acceptance.md#webhook-replay-staging-verification) passed staging verification. The [developer docs](https://hlx.phtn458.workers.dev/docs) passed [end-to-end verification](pilot-acceptance.md#developer-docs-staging-verification). [Upload expiry and cleanup retries](pilot-acceptance.md#upload-expiry-staging-verification) passed the first production rehearsal on staging. Next, [measure capacity](v1-release-plan.md#3-production-rehearsal--start-alongside-the-release-candidate) with two projects uploading while viewers play video.
+**December 13, 2026** · All eight pilot tasks passed. [Reversible publishing](pilot-acceptance.md#beta-2-staging-verification), [API key management](pilot-acceptance.md#api-key-management-staging-verification), [member management](pilot-acceptance.md#member-management-staging-verification), and [webhook recovery](pilot-acceptance.md#webhook-replay-staging-verification) passed staging verification. The [developer docs](https://hlx.phtn458.workers.dev/docs) passed [end-to-end verification](pilot-acceptance.md#developer-docs-staging-verification). [Upload expiry and cleanup retries](pilot-acceptance.md#upload-expiry-staging-verification) passed the first production rehearsal on staging.
+
+**Release hold.** The [capacity rehearsal](pilot-capacity.md) found that Chrome playback stalled and a long encode delayed another project's processing and cleanup. Resolve playback first, reduce queue delays and repeat the test before expanding invitations. [V1 release plan](v1-release-plan.md)
 
 ## Pilot scope
 

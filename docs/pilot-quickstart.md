@@ -68,6 +68,10 @@ If the named tunnel probe fails, check `systemctl --user status hlx-media.servic
 
 The [backup and recovery runbook](pilot-recovery.md) records the verified Convex staging restore and the procedure for recovering data.
 
+## Capacity before inviting more teams
+
+Review the [capacity results and invitation criteria](pilot-capacity.md). The rehearsal includes commands for measuring job latency and checking complete playback in Chrome. Use separate test projects with no webhook endpoints.
+
 ## First beta project
 
 Use **HLX Beta 01** on staging for the first external tester. The existing **HLX Pilot** owner owns this project, which starts with the default upload and storage limits. Create the tester’s invite from this project. If they need an API key or a webhook, configure it in the same project so their integration stays scoped to their media.
