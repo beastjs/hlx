@@ -15,6 +15,7 @@ import type * as mediaAssets from "../mediaAssets.js";
 import type * as mediaJobs from "../mediaJobs.js";
 import type * as mediaModel from "../mediaModel.js";
 import type * as mediaQuotas from "../mediaQuotas.js";
+import type * as mediaUptime from "../mediaUptime.js";
 import type * as mediaUploads from "../mediaUploads.js";
 import type * as mediaWebhooks from "../mediaWebhooks.js";
 import type * as projectInvites from "../projectInvites.js";
@@ -35,6 +36,7 @@ declare const fullApi: ApiFromModules<{
   mediaJobs: typeof mediaJobs;
   mediaModel: typeof mediaModel;
   mediaQuotas: typeof mediaQuotas;
+  mediaUptime: typeof mediaUptime;
   mediaUploads: typeof mediaUploads;
   mediaWebhooks: typeof mediaWebhooks;
   projectInvites: typeof projectInvites;
