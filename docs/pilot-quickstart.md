@@ -56,6 +56,8 @@ The **Staging media uptime** workflow is scheduled every five minutes on a GitHu
 
 If the named tunnel probe fails, check `systemctl --user status hlx-media.service hlx-media-tunnel.service` on the Linux host. When the tunnel passes and the public media API fails, check the Worker logs and its `HLX_MEDIA_UPSTREAM` setting. Enable GitHub Actions notifications for failed runs to receive alerts through GitHub. [Notification settings](https://github.com/settings/notifications)
 
+The [backup and recovery runbook](pilot-recovery.md) records the verified Convex staging restore and the procedure for recovering data.
+
 ## First beta project
 
 Use **HLX Beta 01** on staging for the first external tester. The existing **HLX Pilot** owner owns this project, which starts with the default upload and storage limits. Create the tester’s invite from this project. If they need an API key or a webhook, configure it in the same project so their integration stays scoped to their media.
