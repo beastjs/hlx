@@ -1,0 +1,13 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "hlx-uptime-notify-staging",
+  "account_id": "c23c4b0675fa2c6e7530e74e31bc17c5",
+  "compatibility_date": "2026-12-12",
+  "main": "./infra/staging-uptime-notify.ts",
+  "workers_dev": true,
+  "preview_urls": false,
+  "send_email": [{
+    "name": "EMAIL",
+    "allowed_sender_addresses": ["uptime@alerts.livesnapsnow.com"]
+  }]
+}

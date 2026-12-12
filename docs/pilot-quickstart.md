@@ -54,6 +54,14 @@ Build the frontend with the staging Firebase public config, `PUBLIC_CONVEX_URL`,
 
 The **Verify staging uptime** Convex cron runs every five minutes on `wooden-sockeye-108`, where `HLX_STAGING_UPTIME_ENABLED` is set to `true`. It expects HTTP 204 from the named tunnel's health endpoint and HLX's HTTP 401 missing-bearer response from the public media API. It retries a failed probe once and records the affected endpoint in Convex Logs. [Staging logs](https://dashboard.convex.dev/d/wooden-sockeye-108/logs)
 
+The first failed check in an outage sends an email from `uptime@alerts.livesnapsnow.com`. A healthy check re-arms notifications. If the relay cannot confirm a send, the next failed check retries it. The Cloudflare relay uses a verified recipient configured in `HLX_STAGING_UPTIME_ALERT_TO`. Store `HLX_STAGING_UPTIME_ALERT_TOKEN` as a secret on the relay and in Convex, and set `HLX_STAGING_UPTIME_ALERT_URL` in Convex to the relay's `/uptime` endpoint. [Email delivery activity](https://developers.cloudflare.com/email-service/observability/logs/)
+
+Send a labeled test email through the relay without changing the current outage state.
+
+```sh
+bunx convex run --deployment wooden-sockeye-108 mediaUptime:testAlert '{}'
+```
+
 If the named tunnel probe fails, check `systemctl --user status hlx-media.service hlx-media-tunnel.service` on the Linux host. When the tunnel passes and the public media API fails, check the Worker logs and its `HLX_MEDIA_UPSTREAM` setting. Run **Staging media uptime** on demand for a second check from GitHub Actions. [Manual workflow](https://github.com/beastjs/hlx/actions/workflows/staging-uptime.yml)
 
 The [backup and recovery runbook](pilot-recovery.md) records the verified Convex staging restore and the procedure for recovering data.

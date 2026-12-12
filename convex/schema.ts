@@ -140,6 +140,14 @@ export default defineSchema({
     uploadLimit: v.number(),
     storageLimitBytes: v.number(),
   }).index('by_project', ['projectId']),
+  mediaUptimeState: defineTable({
+    key: v.literal('staging'),
+    checkedAt: v.number(),
+    outage: v.optional(v.object({
+      messageId: v.optional(v.string()),
+      attempt: v.optional(v.object({ id: v.string(), expiresAt: v.number() })),
+    })),
+  }).index('by_key', ['key']),
   mediaAlerts: defineTable({
     projectId: v.id('projects'),
     sourceId: v.string(),
