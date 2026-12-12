@@ -96,10 +96,44 @@ function testRoutes(rpc: MediaRpc) {
   const capacity = createProjectCapacity(rpc, storage, ['source', 'output'])
   const ingest = createR2Ingest(store, storage, 'source', mediaOrigin, capacity)
   const playback = createPlayback(store, storage, { bucket: 'output', mediaOrigin, secret: 'local-only-playback-secret-32-bytes' })
-  const routes = createMediaRoutes(store, async () => ({ kind: 'member', projectId: 'project-a', role: 'member' }),
+  const routes = createMediaRoutes(store, async token => ({ kind: 'member', projectId: 'project-a', role: token === 'owner' ? 'owner' : 'member' }),
     origin, ingest, playback, async () => ({}), capacity.usage)
   return { routes, writes }
 }
+
+test('only dashboard owners can issue or revoke keys and the store receives only the token hash', async () => {
+  const calls: object[] = []
+  const { routes } = testRoutes((async (op: string, args: object) => {
+    if (op === 'resolveKey') return 'project-a'
+    calls.push({ op, args })
+    return true
+  }) as MediaRpc)
+  const server = Bun.serve({ hostname: '127.0.0.1', port: 0, routes })
+  try {
+    const send = (token: string, id?: string, project = 'project-a') =>
+      fetch(new URL(`/v1/api-keys${id ? '/' + id : ''}?projectId=${project}`, server.url), {
+        method: id ? 'DELETE' : 'POST', headers: { Authorization: `Bearer ${token}` },
+      })
+    for (const id of [undefined, crypto.randomUUID()]) {
+      expect((await send('member', id)).status).toBe(403)
+      expect((await send('hlx_developer', id)).status).toBe(403)
+      expect((await send('owner', id, 'project-b')).status).toBe(403)
+    }
+    expect(calls).toHaveLength(0)
+    const created = await send('owner')
+    expect(created.status).toBe(201)
+    expect(created.headers.get('Cache-Control')).toBe('no-store')
+    const { id, token } = await created.json()
+    expect(token).toMatch(/^hlx_[a-zA-Z0-9_-]{43}$/)
+    expect((await send('owner', id)).status).toBe(204)
+    expect(calls).toEqual([
+      { op: 'issueKey', args: { projectId: 'project-a', keyId: id, tokenHash: new Bun.CryptoHasher('sha256').update(token).digest('hex') } },
+      { op: 'revokeKey', args: { projectId: 'project-a', keyId: id } },
+    ])
+  } finally {
+    await server.stop(true)
+  }
+})
 
 test('unpublish accepts members and keys, scopes access, and returns a private asset', async () => {
   const assetId = crypto.randomUUID()

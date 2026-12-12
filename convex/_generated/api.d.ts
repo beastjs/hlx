@@ -8,6 +8,7 @@
  * @module
  */
 
+import type * as crons from "../crons.js";
 import type * as http from "../http.js";
 import type * as identity from "../identity.js";
 import type * as mediaAlerts from "../mediaAlerts.js";
@@ -15,11 +16,12 @@ import type * as mediaAssets from "../mediaAssets.js";
 import type * as mediaJobs from "../mediaJobs.js";
 import type * as mediaModel from "../mediaModel.js";
 import type * as mediaQuotas from "../mediaQuotas.js";
+import type * as mediaUploads from "../mediaUploads.js";
 import type * as mediaUptime from "../mediaUptime.js";
 import type * as mediaUptimeState from "../mediaUptimeState.js";
-import type * as mediaUploads from "../mediaUploads.js";
 import type * as mediaWebhooks from "../mediaWebhooks.js";
 import type * as projectInvites from "../projectInvites.js";
+import type * as projectKeys from "../projectKeys.js";
 import type * as projects from "../projects.js";
 import type * as users from "../users.js";
 
@@ -30,6 +32,7 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  crons: typeof crons;
   http: typeof http;
   identity: typeof identity;
   mediaAlerts: typeof mediaAlerts;
@@ -37,11 +40,12 @@ declare const fullApi: ApiFromModules<{
   mediaJobs: typeof mediaJobs;
   mediaModel: typeof mediaModel;
   mediaQuotas: typeof mediaQuotas;
+  mediaUploads: typeof mediaUploads;
   mediaUptime: typeof mediaUptime;
   mediaUptimeState: typeof mediaUptimeState;
-  mediaUploads: typeof mediaUploads;
   mediaWebhooks: typeof mediaWebhooks;
   projectInvites: typeof projectInvites;
+  projectKeys: typeof projectKeys;
   projects: typeof projects;
   users: typeof users;
 }>;

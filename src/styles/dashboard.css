@@ -198,8 +198,18 @@
 .tools label { grid-column: 1 / -1; }
 .tools input { min-width: 0; min-height: 38px; border: 1px solid var(--line); padding-inline: 12px; border-radius: 7px; }
 .data-row .text-link { flex-shrink: 0; }
-.credentials { padding-block: 20px; border-block: 1px solid var(--hairline); }
-.credentials dd + dt { margin-top: 16px; }
+.key-manager { grid-template-columns: minmax(0, 1fr); }
+.key-manager .section-heading, .key-manager .data-row { flex-wrap: wrap; }
+.key-actions, .key-filters, .key-secret { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; }
+.key-filters .text-link { text-decoration: none; font-size: 14px; }
+.key-filters [aria-pressed="true"] { color: var(--foreground); font-weight: 500; text-decoration: underline; text-decoration-color: currentColor; }
+.key-info { display: grid; gap: 4px; min-width: 0; }
+.key-info code { color: var(--muted); }
+.key-editor, .credentials { display: grid; gap: 16px; padding-block: 20px; border-top: 1px solid var(--hairline); }
+.key-editor form { max-width: 620px; }
+.credentials .eyebrow { margin-bottom: 8px; }
+.key-secret { padding: 12px 16px; justify-content: space-between; background: var(--soft); border-radius: 7px; }
+.key-secret code { user-select: all; }
 .access { min-height: 100dvh; display: grid; place-items: center; padding: 32px 20px; color: var(--muted); }
 .access > div { width: min(384px, 100%); }
 .access h1 { color: var(--foreground); font-size: 24px; font-weight: 500; letter-spacing: -0.025em; margin: 12px 0; }

@@ -88,3 +88,10 @@ HLX_SMOKE_MEDIA_ORIGIN=https://hlx-media-staging.phtn458.workers.dev \
 ```
 
 The smoke check repeats a multipart chunk, waits for HLS, verifies project isolation and private playback, then publishes, unpublishes, and republishes the video. It checks that the new link works and polls the old public media URLs for expiry before deleting its test asset. Allow about an extra minute for the cache check. Run the browser and webhook checks separately for staging sign-off. [Pilot acceptance](pilot-acceptance.md)
+
+## Rotate an API key
+
+1. Open **API keys** as the project owner. Find the active key by name or ID. You can rename older keys without changing their tokens.
+2. Select **Rotate**, name the replacement, and select **Create replacement**. Save the token in your application's secret store before selecting **Done** or leaving the screen. Both keys are active.
+3. Switch your integration to the replacement and verify an authenticated request such as `GET /v1/limits`. Check every service that uses the old key.
+4. Select **Revoke previous key** or find the original under **Active keys** and select **Revoke**. Confirm the name and ID. Check **Revoked** for the timestamp. Revocation is permanent.

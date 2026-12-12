@@ -27,9 +27,11 @@ P01–P08 passed on staging. The first beta went well. Since `v0.1.0-beta.1`, th
 
 ## 2. Release candidate — complete the developer workflow
 
+**API key management passed on staging on December 12.** Owners can [rotate credentials](pilot-quickstart.md#rotate-an-api-key) and revoke a key after a reload without saving its ID. [Staging results](pilot-acceptance.md#api-key-management-staging-verification)
+
 | Work | Acceptance test |
 | --- | --- |
-| Give owners a list of issued keys and current members. Show key metadata only. Add revoke and remove actions. | After a reload, an owner can replace a key, revoke the old one without remembering its ID, and remove a member. Verify subsequent API and dashboard access, owner protection, and cross-project denial. Document the lifetime of previously issued private URLs. |
+| Give owners a list of current members and a removal action. | Remove a member, then verify subsequent API and dashboard access, owner protection, and cross-project denial. Verify the documented lifetime of previously issued private URLs. |
 | Make webhook failures actionable. Show endpoint status and recent attempts, then allow an owner to replay a failed event. Keep initial endpoint provisioning with the operator for this release. | A receiver fails through the retry limit, recovers, verifies a signed replay with the original event ID and body, and deduplicates it. Successful delivery clears the alert. |
 | Separate the developer guide from the [operator setup](pilot-quickstart.md). Include a runnable upload and receiver example, error responses, retries, and embed lifecycle. | After project and endpoint provisioning, a new developer can go from a project key to a working external embed using only the guide. |
 

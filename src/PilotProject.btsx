@@ -267,7 +267,7 @@ DashboardShell(alertCount={alerts === 'error' ? 'error' : alerts?.length} worksp
           PilotProjectAlerts(alerts={alerts})
         div(hidden={screen !== 'Invites'})
           PilotProjectInvites(projectId={library.workspace.project.projectId} user={library.workspace.user})
-        div(hidden={screen !== 'API keys'})
+        if screen === 'API keys'
           PilotProjectKeys(client={library.client})
     dialog.preview(ref={player} aria-label="Private preview" onClose={() => setPreview(null)})
       header.section-heading

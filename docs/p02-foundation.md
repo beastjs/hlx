@@ -20,8 +20,8 @@ Dashboard requests send a Firebase ID token in `Authorization: Bearer …` and s
 | `POST /v1/assets/{assetId}/unpublish` | Retires the public playback ID. Returns the ready asset with `playbackId` and `embedUrl` set to `null`. Repeating the request on a private ready asset also succeeds. |
 | `GET /v1/playbacks/{playbackId}` | Resolves the public manifest and poster for a published asset. |
 | `DELETE /v1/assets/{assetId}` | Marks the asset deleted and enqueues one cleanup job in the same transaction. |
-| `POST /v1/api-keys` | Issues a new key for the signed-in project owner. |
-| `DELETE /v1/api-keys/{keyId}` | Revokes a key in the signed-in owner's project. |
+| `POST /v1/api-keys` | Issues a new key for the signed-in project owner. Returns HTTP 201 with `{ id, token }` once. |
+| `DELETE /v1/api-keys/{keyId}` | Revokes a key in the signed-in owner's project. Returns HTTP 204, including for a repeated request. |
 | `GET /v1/metrics` | Returns recent upload-to-ready samples, average seconds, player errors, `originBytes`, `cacheBytes`, and `deliveryBytes` for the caller's project. |
 
 Convex stores accepted multipart receipts. The API reads the final R2 object's size and ETag before committing one processing job. The runner renews a 45-second lease while encoding. A reclaimed attempt writes to its own prefix, and Convex only accepts results from the current lease.
@@ -31,6 +31,14 @@ Project members and project API keys can publish and unpublish with an empty POS
 After unpublishing, the old playback lookup immediately returns 404. Replace any embedded iframe with the new snippet after republishing. The media Worker can serve previously cached public playlists, segments, and posters for up to 60 seconds. Viewers may still have buffered or downloaded video. The runner checks private playback on every request and sends `no-store`. Deletion makes playback unavailable at the origin immediately and queues removal of originals and renditions. Staging acceptance verifies the public cache expiry and cleanup separately.
 
 `deliveryBytes` is the sum of `originBytes` and `cacheBytes`. The media Worker reports cache hits to the runner in the background, and the runner updates the owning project's daily Convex counters. The Worker can keep serving cached video if the runner is temporarily unavailable. Delivery reports made during that period may be missed.
+
+## API key management
+
+Only a project owner's Firebase session can manage keys. A developer key cannot create or revoke credentials. The dashboard reads active and revoked keys separately through `projectKeys.list` in Convex. Each page contains up to 25 records, newest first, with key ID, optional name, creation time, and revocation time. The list never returns the token or its hash.
+
+Names are project metadata. Owners can use `projectKeys.rename` to give any active key a name of 1 to 80 characters. The dashboard saves the name after issuance. If that step fails, the token remains valid and the key appears as **Unnamed key**. Match its ID before renaming or revoking it.
+
+[Rotate a key](pilot-quickstart.md#rotate-an-api-key) by issuing a replacement and revoking the original after switching clients. New requests using a revoked key return HTTP 401. Previously issued private playback URLs have a separate 35-minute lifetime. Revoking a developer key does not unpublish a video.
 
 ## Project limits
 

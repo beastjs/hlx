@@ -82,8 +82,10 @@ export default defineSchema({
     keyId: v.string(),
     projectId: v.id('projects'),
     tokenHash: v.string(),
+    name: v.optional(v.string()),
     revokedAt: v.optional(v.number()),
   }).index('by_key_id', ['keyId'])
+    .index('by_project_and_revoked', ['projectId', 'revokedAt'])
     .index('by_token_hash', ['tokenHash']),
   mediaJobs: defineTable({
     jobId: v.string(),

@@ -1,56 +1,183 @@
-import { useState } from 'octane'
-import type { projectClient } from './lib/pilot-client'
+import { useEffect, useRef, useState } from 'octane'
+import type { ProjectKey, projectClient } from './lib/pilot-client'
+
+module
+  type Editor = { action: 'create' } | { action: 'rename' | 'rotate'; key: ProjectKey };
+  type IssuedKey = { id: string; token: string; previous?: ProjectKey };
+  const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 props { client }: { client: ReturnType<typeof projectClient> }
 
 setup
-  const [issuedKey, setIssuedKey] = useState<{ id: string; token: string } | null>(null);
+  const [revoked, setRevoked] = useState(false);
+  const [cursor, setCursor] = useState<string | undefined>(undefined);
+  const [version, setVersion] = useState(0);
+  const [page, setPage] = useState<Awaited<ReturnType<typeof client.listKeys>> | null>(null);
+  const [listError, setListError] = useState(false);
+  const [editor, setEditor] = useState<Editor | null>(null);
+  const nameInput = useRef<HTMLInputElement | null>(null);
+  const [keyName, setKeyName] = useState('');
+  const [issued, setIssued] = useState<IssuedKey | null>(null);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
 
-  async function changeKey(id?: string) {
+  useEffect(() => {
+    let current = true;
+    setListError(false);
+    setPage(null);
+    void client.listKeys(revoked, cursor).then(result => {
+      if (current) setPage(result);
+    }).catch(() => { if (current) setListError(true); });
+    return () => { current = false; };
+  }, [revoked, cursor, version]);
+
+  useEffect(() => {
+    if (editor) nameInput.current?.focus();
+  }, [editor]);
+
+  function refresh() {
+    setVersion(value => value + 1);
+  }
+
+  function showHistory(history: boolean) {
+    setStatus('');
+    setError('');
+    setCursor(undefined);
+    setRevoked(history);
+  }
+
+  function edit(next: Editor | null) {
+    setStatus('');
+    setError('');
+    setKeyName(next?.action === 'rename' ? next.key.name || '' : '');
+    setEditor(next);
+  }
+
+  async function save(event: Event) {
+    event.preventDefault();
+    if (busy || !editor) return;
+    const name = keyName.trim();
+    if (!name || name.length > 80) {
+      setError('Use 1 to 80 characters for the key name.');
+      return;
+    }
+    if (/hlx_[A-Za-z0-9_-]{43}/.test(name)) {
+      setError('Choose a name without an API token.');
+      return;
+    }
     setBusy(true);
     setError('');
-    setStatus('');
     try {
-      if (id === undefined) {
-        setIssuedKey(await client.createKey());
+      if (editor.action === 'rename') {
+        await client.renameKey(editor.key.id, name);
+        setStatus('Key renamed.');
       } else {
-        await client.revokeKey(id);
-        if (issuedKey?.id === id) setIssuedKey(null);
-        setStatus('API key revoked.');
+        const key = await client.createKey();
+        setEditor(null);
+        setIssued({ ...key, previous: editor.action === 'rotate' ? editor.key : undefined });
+        setCursor(undefined);
+        setRevoked(false);
+        try {
+          await client.renameKey(key.id, name);
+        } catch {
+          setError('The key is active, but its name could not be saved. Save the token now, then rename the key in the list.');
+        }
       }
+      setEditor(null);
+      refresh();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Could not update API keys.');
+      setError(reason instanceof Error ? reason.message : 'Could not save the key.');
     } finally { setBusy(false); }
   }
 
-  function revokeKey(event: Event) {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget as HTMLFormElement);
-    const id = String(data.get('keyId') || '').trim();
-    if (id) void changeKey(id);
+  async function revoke(key: ProjectKey) {
+    if (busy || !window.confirm('Revoke ' + (key.name || 'this key') + ' (' + key.id + ')? Requests using it will stop working immediately. This cannot be undone.')) return;
+    setBusy(true);
+    setStatus('');
+    setError('');
+    try {
+      await client.revokeKey(key.id);
+      if (issued?.previous?.id === key.id) setIssued({ ...issued, previous: undefined });
+      setStatus('API key revoked.');
+      setCursor(undefined);
+      refresh();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Could not revoke the key.');
+    } finally { setBusy(false); }
   }
 
-section.tools
-  h2.eyebrow Project credentials
-  button.primary(type="button" disabled={busy} onClick={() => changeKey()}) Create key
-  if issuedKey
-    div.credentials
-      p Save the key now and keep its ID for revocation.
-      dl
-        dt.eyebrow Key ID
-        dd
-          code #{issuedKey.id}
-        dt.eyebrow Token
-        dd
-          code #{issuedKey.token}
-  form(onSubmit={revokeKey})
-    label(for="key-id") Key ID
-    input#key-id(name="keyId" type="text" required)
-    button.secondary(type="submit" disabled={busy}) Revoke key
+  async function copy() {
+    if (!issued) return;
+    try {
+      await navigator.clipboard.writeText(issued.token);
+      setStatus('Token copied.');
+    } catch { setStatus('Select and copy the token manually.'); }
+  }
+
+  const editing = busy || Boolean(editor || issued);
+
+section.tools.key-manager(aria-label="Project credentials")
+  header.section-heading
+    div.key-filters
+      button.text-link(type="button" aria-pressed={!revoked} disabled={editing} onClick={() => showHistory(false)}) Active keys
+      button.text-link(type="button" aria-pressed={revoked} disabled={editing} onClick={() => showHistory(true)}) Revoked
+    button.primary(type="button" disabled={editing} onClick={() => edit({ action: 'create' })}) Create key
+  if editor
+    div.key-editor
+      if editor.action === 'rotate'
+        p Create a replacement for #{editor.key.name || editor.key.id}. Both keys will work until you revoke the old one.
+      form(onSubmit={save})
+        label(for="key-name") #{editor.action === 'rotate' ? 'Replacement key name' : 'Key name'}
+        input#key-name(ref={nameInput} name="name" type="text" required maxlength="80" autocomplete="off" placeholder="e.g. Video uploader" disabled={busy} value={keyName} onInput={(event: Event) => setKeyName((event.target as HTMLInputElement).value)})
+        div.key-actions
+          button.secondary(type="button" disabled={busy} onClick={() => edit(null)}) Cancel
+          button.primary(type="submit" disabled={busy}) #{editor.action === 'rename' ? 'Save name' : editor.action === 'rotate' ? 'Create replacement' : 'Generate key'}
+  if issued
+    section.credentials(aria-label="New API key")
+      div
+        h2.eyebrow New token
+        p Save this token now. You won’t see it again once you leave this screen.
+      div.key-secret
+        code #{issued.token}
+        button.secondary(type="button" onClick={copy}) Copy token
+      p.note Key ID · #{issued.id}
+      if issued.previous
+        p Update and test your integration before revoking #{issued.previous.name || issued.previous.id}. You can also revoke it later from Active keys.
+      div.key-actions
+        button.primary(type="button" disabled={busy} onClick={() => { setIssued(null); setStatus(''); setError(''); }}) Done
+        if issued.previous
+          button.text-link.delete(type="button" disabled={busy} onClick={() => { if (issued.previous) void revoke(issued.previous); }}) Revoke previous key
   if status
     p(role="status") #{status}
   if error
     p.error(role="alert") #{error}
+  if listError
+    div.key-actions
+      p.error(role="alert") Could not load API keys.
+      button.text-link(type="button" onClick={refresh}) Retry
+  elseif !page
+    p.note(role="status") Loading keys…
+  elseif !page.keys.length
+    p.note #{cursor ? 'No more keys.' : revoked ? 'No revoked keys.' : 'No active keys. Create one to connect your application.'}
+  else
+    ul.data-list
+      each key in page.keys key key.id
+        li.data-row
+          div.key-info
+            strong #{key.name || 'Unnamed key'}
+            code #{key.id}
+            p.note Created #{dateFormat.format(key.createdAt)}
+            if key.revokedAt !== null
+              p.note Revoked #{dateFormat.format(key.revokedAt)}
+          if key.revokedAt === null
+            div.key-actions
+              button.text-link(type="button" disabled={editing} onClick={() => edit({ action: 'rename', key })}) Rename
+              button.text-link(type="button" disabled={editing} onClick={() => edit({ action: 'rotate', key })}) Rotate
+              button.text-link.delete(type="button" disabled={editing} onClick={() => revoke(key)}) Revoke
+  if cursor || page?.nextCursor
+    div.pagination
+      if cursor
+        button.text-link(type="button" disabled={editing} onClick={() => setCursor(undefined)}) Newest keys
+      if page?.nextCursor
+        button.text-link(type="button" disabled={editing} onClick={() => { if (page?.nextCursor) setCursor(page.nextCursor); }}) Next page

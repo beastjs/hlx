@@ -99,7 +99,9 @@ export async function publicPlayback(playbackId: string, signal?: AbortSignal) {
   return checked<Playback>(await fetch(mediaUrl(`/v1/playbacks/${encodeURIComponent(playbackId)}`), { signal }))
 }
 
-export function projectClient(user: User, projectId: string) {
+export type ProjectKey = FunctionReturnType<typeof api.projectKeys.list>['keys'][number]
+
+export function projectClient(user: User, projectId: Project['projectId']) {
   async function request<T>(path: string, options: RequestInit = {}, after?: string) {
     const url = mediaUrl(path)
     url.searchParams.set('projectId', projectId)
@@ -130,6 +132,10 @@ export function projectClient(user: User, projectId: string) {
     unpublish: (id: string) => request<Asset>(`/v1/assets/${id}/unpublish`, { method: 'POST' }),
     remove: (id: string) => request<void>(`/v1/assets/${id}`, { method: 'DELETE' }),
     reportError: (id: string) => request<void>(`/v1/assets/${id}/playback-errors`, { method: 'POST' }),
+    listKeys: async (revoked: boolean, cursor?: string) =>
+      (await signedInConvex(user)).query(api.projectKeys.list, { projectId, revoked, cursor }),
+    renameKey: async (keyId: string, name: string) =>
+      (await signedInConvex(user)).mutation(api.projectKeys.rename, { projectId, keyId, name }),
     createKey: () => request<{ id: string; token: string }>('/v1/api-keys', { method: 'POST' }),
     revokeKey: (id: string) => request<void>(`/v1/api-keys/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   }

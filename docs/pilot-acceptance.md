@@ -125,6 +125,14 @@ On December 12, 2026, the candidate built from `6a488b1` plus the uncommitted Be
 
 **Rollback** — The previous dashboard version is `bfe451de-f5dd-417f-a21e-b7c3ef393bd0`. Roll back the dashboard first. The runner's prior `api.ts`, `convex-store.ts`, and `store.ts` are under `~/.hlx-beta2.TZiBoT5Z/previous/` on the staging host and match `6a488b1`. Restore them under `~/hlx/media/` with an idle queue and restart `hlx-media.service` if required. The additive Convex change requires no schema rollback. Retired links should remain inactive.
 
+### API key management staging verification
+
+On December 12, 2026, Convex staging dev `wooden-sockeye-108` added the project and revocation index, the optional key name, and the owner-only `projectKeys.list` and `projectKeys.rename` functions. Dashboard version `f1d3774f-b1f6-4708-9d5e-5c599f054763` served the verified build. The runner and media Worker were unchanged.
+
+- Chrome 158.0.8127.108 used a synthetic owner in the rehearsal project to issue and rename a key. Leaving the key screen cleared its token. After rotation and a reload the owner could identify both keys, and each authenticated to the media API.
+- Cancelling revocation kept the original usable. Confirming revocation moved it to read-only history. The original returned 401 and the replacement returned 200 on `GET /v1/limits`. The owner revoked the replacement and verified 401 and zero remaining active keys in the fixture.
+- Another project's Firebase user could neither read nor rename keys. A developer key could not issue credentials. Local tests covered member denial, metadata-only responses, pagination, and repeat revocation. The build, type checks, 33 Convex tests and 6 media tests passed. Chrome and Playwright WebKit also exercised the local name-save failure case.
+
 ## Release checklist
 
 - [x] From the Wrangler-deployed dashboard, a Firebase user can sign in, see their Convex projects, and reload a protected deep link. A token expired during use is refreshed, and signing out clears the protected view. Another project’s data is inaccessible in Convex and through the media API.

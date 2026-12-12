@@ -4,6 +4,7 @@ All notable changes to `hlx` will be recorded here.
 
 ## [Unreleased]
 
+- Let owners name, rotate, and revoke project API keys from the dashboard. Show active keys and revocation history without revealing saved credentials.
 - Let project members and API clients unpublish ready videos while retaining private preview. Publishing again creates a new embed URL and leaves the old link inactive.
 - Check the build and backend tests on pull requests. Extend the two-project smoke test to verify private preview and expiry of retired public playback URLs.
 - Redesign the HLX dashboard with responsive navigation, light and dark themes, video status counts, usage meters, and search by ID or status on the current page.

@@ -2,7 +2,7 @@
 
 HLX is a developer-first video hosting API. A customer uploads a video, receives an `asset.ready` webhook, and embeds an adaptive player in their app. The invite-only pilot focuses on video on demand. HLX uses Mux’s open-source browser tools and runs its own upload, processing, and delivery pipeline.
 
-**December 12, 2026** · All eight pilot tasks passed, and [Beta 2 passed staging verification](pilot-acceptance.md#beta-2-staging-verification) with reversible publishing. Next in the [V1 release plan](v1-release-plan.md) are project administration, webhook recovery, and production verification.
+**December 12, 2026** · All eight pilot tasks passed. [Reversible publishing](pilot-acceptance.md#beta-2-staging-verification) and [API key management](pilot-acceptance.md#api-key-management-staging-verification) passed staging verification. Next in the [V1 release plan](v1-release-plan.md) are member management, webhook recovery, and production verification.
 
 ## Pilot scope
 
