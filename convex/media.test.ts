@@ -111,6 +111,51 @@ test('expired attempts are fenced and publishing, deletion and webhooks keep the
   expect(await t.mutation(internal.mediaJobs.claimJob, { kind: 'cleanup' })).toBeNull()
 })
 
+test('unpublish retires only the public ID and republish preserves private media and processing state', async () => {
+  const { t, projectId } = await setup()
+  const other = await t.mutation(internal.projects.create, { name: 'Other', ownerFirebaseUid: 'other' })
+  const target = { projectId, assetId: payload.assetId }
+  const assets = internal.mediaAssets
+  expect(await t.mutation(assets.unpublishAsset, target)).toEqual({ kind: 'notReady' })
+  await recordFirstPart(t)
+  await recordSecondPart(t)
+  await t.mutation(internal.mediaUploads.finishUpload, finish)
+  await t.mutation(internal.mediaJobs.claimJob, { kind: 'transcode' })
+  await t.mutation(internal.mediaJobs.finishTranscode, {
+    jobId: finish.jobId, attempt: 1, eventId: 'ready', result: { state: 'ready', prefix: 'output/' },
+  })
+  const snapshot = () => t.run(async ({ db }) => ({
+    asset: await db.query('mediaAssets').unique(),
+    jobs: await db.query('mediaJobs').collect(),
+    events: await db.query('mediaEvents').collect(),
+    quota: await db.query('mediaProjectQuotas').unique(),
+  }))
+  const before = await snapshot()
+  const first = await t.mutation(assets.publishAsset, { ...target, playbackId: 'first' })
+  expect(await t.mutation(assets.publishAsset, { ...target, playbackId: 'unused' })).toEqual(first)
+  expect(await t.mutation(assets.unpublishAsset, { ...target, projectId: other })).toEqual({ kind: 'missing' })
+  const output = { projectId, prefix: 'output/' }
+  expect(await t.query(assets.publicOutput, { playbackId: 'first' })).toEqual(output)
+
+  const response = await t.fetch('/media/store', {
+    method: 'POST', headers: { Authorization: `Bearer ${serviceToken}` },
+    body: JSON.stringify({ op: 'unpublishAsset', args: target }),
+  })
+  expect(response.status).toBe(200)
+  const unpublished = await response.json()
+  expect(unpublished).toMatchObject({ kind: 'unpublished', asset: { state: 'ready', playbackId: null } })
+  expect(await t.mutation(assets.unpublishAsset, target)).toEqual(unpublished)
+  expect(await t.query(assets.publicOutput, { playbackId: 'first' })).toBeNull()
+  expect(await t.query(assets.privateOutput, target)).toEqual(output)
+  expect(await snapshot()).toEqual(before)
+
+  await t.mutation(assets.publishAsset, { ...target, playbackId: 'second' })
+  expect(await t.query(assets.publicOutput, { playbackId: 'second' })).toEqual(output)
+  expect(await t.query(assets.publicOutput, { playbackId: 'first' })).toBeNull()
+  await t.mutation(assets.deleteAsset, { ...target, jobId: 'cleanup' })
+  expect(await t.mutation(assets.unpublishAsset, target)).toEqual({ kind: 'missing' })
+})
+
 test('a finalized source with the wrong byte count records a stable failure without queuing transcode', async () => {
   const { t, projectId } = await setup()
   await t.mutation(internal.mediaWebhooks.configureWebhook, { projectId, url: 'https://example.invalid/webhook', secret: serviceToken })

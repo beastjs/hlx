@@ -10,6 +10,8 @@ export type Asset = {
 }
 
 type MediaOutput = { prefix: string; projectId: string }
+export type Publication<Kind extends 'published' | 'unpublished', Row = Asset> =
+  { kind: Kind; asset: Row } | { kind: 'missing' } | { kind: 'notReady' }
 
 export const keyPrefix = 'hlx_'
 
@@ -22,6 +24,7 @@ export interface MediaStore {
   revokeKey(projectId: string, keyId: string): Promise<boolean>
   listAssets(projectId: string, after: string | null): Promise<{ data: Asset[]; nextCursor: string | null } | null>
   getAsset(projectId: string, assetId: string): Promise<Asset | null>
-  publishAsset(projectId: string, assetId: string): Promise<{ kind: 'published'; asset: Asset } | { kind: 'missing' } | { kind: 'notReady' }>
+  publishAsset(projectId: string, assetId: string): Promise<Publication<'published'>>
+  unpublishAsset(projectId: string, assetId: string): Promise<Publication<'unpublished'>>
   deleteAsset(projectId: string, assetId: string): Promise<boolean>
 }

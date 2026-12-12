@@ -184,6 +184,16 @@ export function createMediaRoutes(store: MediaStore, identifyDashboard: Identify
         return Response.json(result.asset)
       }),
     },
+    '/v1/assets/:assetId/unpublish': {
+      OPTIONS: preflight,
+      POST: route(async (request: BunRequest<'/v1/assets/:assetId/unpublish'>) => {
+        const projectId = await project(request)
+        const result = await store.unpublishAsset(projectId, validateId(request.params.assetId))
+        if (result.kind === 'notReady') throw new RequestError(409, 'Only ready assets can be unpublished.')
+        if (result.kind === 'missing') throw new RequestError(404, 'Asset not found.')
+        return Response.json(result.asset)
+      }),
+    },
     '/v1/api-keys': {
       OPTIONS: preflight,
       POST: route(async request => Response.json(await store.issueKey(await project(request, true)), { status: 201 })),

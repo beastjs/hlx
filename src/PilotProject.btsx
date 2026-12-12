@@ -35,6 +35,7 @@ setup
   const [preview, setPreview] = useState<{ id: string; source: Playback } | null>(null);
   const [progress, setProgress] = useState(0);
   const [uploading, setUploading] = useState(false);
+  const [changingVisibility, setChangingVisibility] = useState<string[]>([]);
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
@@ -141,14 +142,21 @@ setup
     catch (reason) { report(reason); }
   }
 
-  async function publish(asset: Asset) {
-    if (!remote) return;
+  async function changeVisibility(asset: Asset, action: 'publish' | 'unpublish') {
+    if (!remote || changingVisibility.includes(asset.id)) return;
+    if (action === 'unpublish' && !window.confirm('Unpublish this video? Existing embeds will stop working. Cached video may play for up to a minute. You can still preview it privately. If you publish again, copy the new embed code.')) return;
+    setChangingVisibility(ids => [...ids, asset.id]);
     setError('');
     try {
-      await remote.publish(asset.id);
+      const updated = await remote[action](asset.id);
+      setAssets(rows => rows.map(row => row.id === updated.id ? updated : row));
       setRefreshVersion(version => version + 1);
+      if (!uploading) setStatus(action === 'publish' ? 'Video published. Copy the embed code to share it.' : 'Video unpublished. Private preview is still available.');
+    } catch (reason) {
+      report(reason);
+    } finally {
+      setChangingVisibility(ids => ids.filter(id => id !== asset.id));
     }
-    catch (reason) { report(reason); }
   }
 
   async function remove(asset: Asset) {
@@ -234,12 +242,17 @@ DashboardShell(alertCount={alerts === 'error' ? 'error' : alerts?.length} worksp
                   if asset.state === 'ready'
                     fragment
                       button.text-link(type="button" onClick={() => openPreview(asset.id)}) Preview
-                      if asset.embedUrl
-                        button.text-link(type="button" onClick={() => { if (asset.embedUrl) void copyEmbed(asset.embedUrl); }}) Copy embed
+                      if changingVisibility.includes(asset.id)
+                        span.note(role="status") Updating…
+                      elseif asset.embedUrl
+                        fragment
+                          button.text-link(type="button" onClick={() => { if (asset.embedUrl) void copyEmbed(asset.embedUrl); }}) Copy embed
+                          if remote
+                            button.text-link(type="button" onClick={() => changeVisibility(asset, 'unpublish')}) Unpublish
                       elseif remote
-                        button.text-link(type="button" onClick={() => publish(asset)}) Publish
+                        button.text-link(type="button" onClick={() => changeVisibility(asset, 'publish')}) Publish
                   if remote
-                    button.text-link.delete(type="button" onClick={() => remove(asset)}) Delete
+                    button.text-link.delete(type="button" disabled={changingVisibility.includes(asset.id)} onClick={() => remove(asset)}) Delete
                 if asset.failureReason
                   p.error #{asset.failureReason}
         if !overview && (cursor || next)

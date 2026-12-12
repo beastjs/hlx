@@ -87,4 +87,4 @@ HLX_SMOKE_MEDIA_ORIGIN=https://hlx-media-staging.phtn458.workers.dev \
   bun run pilot:smoke ./sample.mp4
 ```
 
-The smoke check repeats a multipart chunk, waits for HLS, verifies project isolation and private playback, publishes the video, and deletes its own test asset. Run the browser and webhook checks separately for staging sign-off. [Pilot acceptance](pilot-acceptance.md)
+The smoke check repeats a multipart chunk, waits for HLS, verifies project isolation and private playback, then publishes, unpublishes, and republishes the video. It checks that the new link works and polls the old public media URLs for expiry before deleting its test asset. Allow about an extra minute for the cache check. Run the browser and webhook checks separately for staging sign-off. [Pilot acceptance](pilot-acceptance.md)

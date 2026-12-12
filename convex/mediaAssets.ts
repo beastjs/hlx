@@ -144,6 +144,18 @@ export const publishAsset = internalMutation({
   },
 })
 
+export const unpublishAsset = internalMutation({
+  args: { projectId, assetId },
+  returns: v.union(v.object({ kind: v.literal('unpublished'), asset: publicAsset }), v.object({ kind: v.literal('missing') }), v.object({ kind: v.literal('notReady') })),
+  handler: async ({ db }, { projectId, assetId }) => {
+    const asset = await projectAsset(db, projectId, assetId)
+    if (!asset || asset.deletedAt !== null) return { kind: 'missing' } as const
+    if (asset.state !== 'ready') return { kind: 'notReady' } as const
+    if (asset.playbackId) await db.patch('mediaAssets', asset._id, { playbackId: undefined })
+    return { kind: 'unpublished', asset: assetView({ ...asset, playbackId: undefined }) } as const
+  },
+})
+
 export const deleteAsset = internalMutation({
   args: { projectId, assetId, jobId: v.string() },
   returns: v.boolean(),

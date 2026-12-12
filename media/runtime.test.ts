@@ -80,17 +80,11 @@ test('capacity reads all project object pages again when a reservation revision 
   })
 })
 
-test('dashboard and developer upload quota failures map to HTTP responses and abort the multipart', async () => {
-  let decision: UploadQuotaDecision = { kind: 'upload_limit', resetAt: Date.now() + 70_000 }
+const origin = 'https://dashboard.invalid'
+const mediaOrigin = 'https://media.invalid'
+
+function testRoutes(rpc: MediaRpc) {
   const writes: string[] = []
-  const rpc = (async (operation: string) => {
-    if (operation === 'quotaSnapshot') return { revision: 0, reservedBytes: 0, usedUploads: 1, uploadLimit: 1, storageLimitBytes: 100 }
-    if (operation === 'resolveKey') return 'project-a'
-    if (operation === 'createUpload') return decision
-    throw new Error(`Unexpected operation ${operation}`)
-  }) as MediaRpc
-  const origin = 'https://dashboard.invalid'
-  const mediaOrigin = 'https://media.invalid'
   const store = createConvexStore(rpc, origin)
   const storage = {
     list: async () => ({ keys: [], bytes: 40, nextPageToken: undefined }),
@@ -104,6 +98,51 @@ test('dashboard and developer upload quota failures map to HTTP responses and ab
   const playback = createPlayback(store, storage, { bucket: 'output', mediaOrigin, secret: 'local-only-playback-secret-32-bytes' })
   const routes = createMediaRoutes(store, async () => ({ kind: 'member', projectId: 'project-a', role: 'member' }),
     origin, ingest, playback, async () => ({}), capacity.usage)
+  return { routes, writes }
+}
+
+test('unpublish accepts members and keys, scopes access, and returns a private asset', async () => {
+  const assetId = crypto.randomUUID()
+  const requests: object[] = []
+  let outcome = 'unpublished'
+  const { routes } = testRoutes((async (operation: string, args: object) => {
+    if (operation === 'resolveKey') return 'project-a'
+    if (operation !== 'unpublishAsset') throw new Error(operation)
+    requests.push(args)
+    return { kind: outcome, asset: { id: assetId, createdAt: new Date().toISOString(), state: 'ready', playbackId: null, failureReason: null } }
+  }) as MediaRpc)
+  const server = Bun.serve({ hostname: '127.0.0.1', port: 0, routes })
+  try {
+    const post = (token: string, query = '') => fetch(new URL(`/v1/assets/${assetId}/unpublish${query}`, server.url), {
+      method: 'POST', headers: { Origin: origin, Authorization: `Bearer ${token}` },
+    })
+    expect((await post('')).status).toBe(401)
+    expect((await post('hlx_key', '?projectId=other')).status).toBe(403)
+    expect(requests).toHaveLength(0)
+    const member = await post('firebase-token', '?projectId=project-a')
+    expect(member.status).toBe(200)
+    expect(member.headers.get('Access-Control-Allow-Origin')).toBe(origin)
+    expect(member.headers.get('Cache-Control')).toBe('no-store')
+    expect(await member.json()).toMatchObject({ id: assetId, state: 'ready', playbackId: null, embedUrl: null })
+    expect((await post('hlx_key')).status).toBe(200)
+    expect(requests).toEqual(Array(2).fill({ projectId: 'project-a', assetId }))
+    outcome = 'missing'
+    expect((await post('hlx_key')).status).toBe(404)
+    outcome = 'notReady'
+    expect((await post('hlx_key')).status).toBe(409)
+  } finally {
+    await server.stop(true)
+  }
+})
+
+test('dashboard and developer upload quota failures map to HTTP responses and abort the multipart', async () => {
+  let decision: UploadQuotaDecision = { kind: 'upload_limit', resetAt: Date.now() + 70_000 }
+  const { routes, writes } = testRoutes((async (operation: string) => {
+    if (operation === 'quotaSnapshot') return { revision: 0, reservedBytes: 0, usedUploads: 1, uploadLimit: 1, storageLimitBytes: 100 }
+    if (operation === 'resolveKey') return 'project-a'
+    if (operation === 'createUpload') return decision
+    throw new Error(`Unexpected operation ${operation}`)
+  }) as MediaRpc)
   function post(token: string) {
     return routes['/v1/uploads'].POST(new Request(mediaOrigin + '/v1/uploads?projectId=project-a', {
       method: 'POST', headers: { Origin: origin, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },

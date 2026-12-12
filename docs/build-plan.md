@@ -2,6 +2,8 @@
 
 HLX is a developer-first video hosting API. A customer uploads a video, receives an `asset.ready` webhook, and embeds an adaptive player in their app. The invite-only pilot focuses on video on demand. HLX uses Mux’s open-source browser tools and runs its own upload, processing, and delivery pipeline.
 
+**December 12, 2026** · All eight pilot tasks passed, and [Beta 2 passed staging verification](pilot-acceptance.md#beta-2-staging-verification) with reversible publishing. Next in the [V1 release plan](v1-release-plan.md) are project administration, webhook recovery, and production verification.
+
 ## Pilot scope
 
 - Firebase sign-in for the dashboard, project membership in Convex, and project-scoped API keys for developer integrations.
@@ -81,7 +83,7 @@ flowchart LR
 1. A project member or API client creates an upload. HLX records the upload and asset, then issues a storage session for the assigned object key.
 2. UpChunk transfers the video in chunks. HLX verifies the completed R2 object and records its ETag with one processing job in Convex.
 3. The worker validates the source and writes outputs under an attempt-specific prefix. HLX publishes the output pointer when the full output set is available.
-4. The asset moves through `awaiting_upload → queued → processing → ready`, with invalid or exhausted work ending in `failed`. Readiness and public visibility are separate. A project member or API client can publish a ready asset to enable its public embed.
+4. The asset moves through `awaiting_upload → queued → processing → ready`, with invalid or exhausted work ending in `failed`. Readiness and public visibility are separate. A project member or API client can publish a ready asset, unpublish it while keeping private preview, and republish with a new embed URL.
 5. HLX records the webhook event with the status transition and delivers it asynchronously. Retries carry the same event ID so receivers can deduplicate.
 
 ## Build order

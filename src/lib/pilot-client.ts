@@ -127,6 +127,7 @@ export function projectClient(user: User, projectId: string) {
     },
     preview: (id: string) => request<Playback>(`/v1/assets/${id}/playback`, { method: 'POST' }),
     publish: (id: string) => request<Asset>(`/v1/assets/${id}/publish`, { method: 'POST' }),
+    unpublish: (id: string) => request<Asset>(`/v1/assets/${id}/unpublish`, { method: 'POST' }),
     remove: (id: string) => request<void>(`/v1/assets/${id}`, { method: 'DELETE' }),
     reportError: (id: string) => request<void>(`/v1/assets/${id}/playback-errors`, { method: 'POST' }),
     createKey: () => request<{ id: string; token: string }>('/v1/api-keys', { method: 'POST' }),

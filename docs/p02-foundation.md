@@ -16,7 +16,8 @@ Dashboard requests send a Firebase ID token in `Authorization: Bearer …` and s
 | `GET /v1/assets` | Lists up to 50 active assets. Use `nextCursor` as the next request's `after` parameter. |
 | `GET /v1/assets/{assetId}` | Returns the asset's processing state and playback fields. |
 | `POST /v1/assets/{assetId}/playback` | Issues a private manifest and poster URL for a ready asset. The signed path covers its child playlists and segments. |
-| `POST /v1/assets/{assetId}/publish` | Assigns a playback ID and embed URL to a ready asset. Repeated requests return the same ID. |
+| `POST /v1/assets/{assetId}/publish` | Assigns a playback ID and embed URL to a ready asset. Repeated requests return the same ID while published. Publishing after unpublish creates a new ID and URL. |
+| `POST /v1/assets/{assetId}/unpublish` | Retires the public playback ID. Returns the ready asset with `playbackId` and `embedUrl` set to `null`. Repeating the request on a private ready asset also succeeds. |
 | `GET /v1/playbacks/{playbackId}` | Resolves the public manifest and poster for a published asset. |
 | `DELETE /v1/assets/{assetId}` | Marks the asset deleted and enqueues one cleanup job in the same transaction. |
 | `POST /v1/api-keys` | Issues a new key for the signed-in project owner. |
@@ -25,7 +26,9 @@ Dashboard requests send a Firebase ID token in `Authorization: Bearer …` and s
 
 Convex stores accepted multipart receipts. The API reads the final R2 object's size and ETag before committing one processing job. The runner renews a 45-second lease while encoding. A reclaimed attempt writes to its own prefix, and Convex only accepts results from the current lease.
 
-The media Worker caches published HLS for up to 60 seconds. The runner checks private playback on every request and sends `no-store`. Deletion makes playback unavailable at the origin immediately and queues removal of originals and renditions. Staging acceptance verifies the public cache expiry and cleanup separately.
+Project members and project API keys can publish and unpublish with an empty POST body. Both return the asset with HTTP 200, HTTP 409 for an asset that is not ready, or HTTP 404 for missing, deleted, or other projects' assets. Unpublishing preserves private preview, stored files, and quota usage. It does not trigger processing or another lifecycle webhook.
+
+After unpublishing, the old playback lookup immediately returns 404. Replace any embedded iframe with the new snippet after republishing. The media Worker can serve previously cached public playlists, segments, and posters for up to 60 seconds. Viewers may still have buffered or downloaded video. The runner checks private playback on every request and sends `no-store`. Deletion makes playback unavailable at the origin immediately and queues removal of originals and renditions. Staging acceptance verifies the public cache expiry and cleanup separately.
 
 `deliveryBytes` is the sum of `originBytes` and `cacheBytes`. The media Worker reports cache hits to the runner in the background, and the runner updates the owning project's daily Convex counters. The Worker can keep serving cached video if the runner is temporarily unavailable. Delivery reports made during that period may be missed.
 

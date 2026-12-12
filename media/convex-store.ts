@@ -1,10 +1,9 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import type { JobStore, MediaJob } from './jobs'
 import type { OutputQuotaDecision, QuotaReading, UploadQuotaDecision } from './quota'
-import type { Asset, MediaStore } from './store'
+import type { Asset, MediaStore, Publication } from './store'
 
 type StoredAsset = Omit<Asset, 'createdAt' | 'embedUrl'> & { createdAt: string }
-type Publication = { kind: 'published'; asset: StoredAsset } | { kind: 'missing' } | { kind: 'notReady' }
 
 export type R2Upload = {
   uploadId: string; assetId: string; projectId: string; bucket: string; objectKey: string
@@ -52,8 +51,12 @@ export function createConvexStore(rpc: MediaRpc, appOrigin: string) {
       return row ? asset(row) : null
     },
     async publishAsset(projectId, assetId) {
-      const result = await rpc<Publication>('publishAsset', { projectId, assetId, playbackId: randomUUID() })
+      const result = await rpc<Publication<'published', StoredAsset>>('publishAsset', { projectId, assetId, playbackId: randomUUID() })
       return result.kind === 'published' ? { ...result, asset: asset(result.asset) } : result
+    },
+    async unpublishAsset(projectId, assetId) {
+      const result = await rpc<Publication<'unpublished', StoredAsset>>('unpublishAsset', { projectId, assetId })
+      return result.kind === 'unpublished' ? { ...result, asset: asset(result.asset) } : result
     },
     deleteAsset: (projectId, assetId) => rpc('deleteAsset', { projectId, assetId, jobId: randomUUID() }),
   }

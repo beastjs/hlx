@@ -22,6 +22,7 @@ const mutations = {
   issueKey: internal.mediaAssets.issueKey,
   revokeKey: internal.mediaAssets.revokeKey,
   publishAsset: internal.mediaAssets.publishAsset,
+  unpublishAsset: internal.mediaAssets.unpublishAsset,
   deleteAsset: internal.mediaAssets.deleteAsset,
   createUpload: internal.mediaUploads.createUpload,
   preparePart: internal.mediaUploads.preparePart,
