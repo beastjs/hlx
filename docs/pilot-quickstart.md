@@ -89,6 +89,13 @@ HLX_SMOKE_MEDIA_ORIGIN=https://hlx-media-staging.phtn458.workers.dev \
 
 The smoke check repeats a multipart chunk, waits for HLS, verifies project isolation and private playback, then publishes, unpublishes, and republishes the video. It checks that the new link works and polls the old public media URLs for expiry before deleting its test asset. Allow about an extra minute for the cache check. Run the browser and webhook checks separately for staging sign-off. [Pilot acceptance](pilot-acceptance.md)
 
+## Replay a failed webhook
+
+1. As the project owner, open **Alerts** and choose **Review delivery** for the failed webhook. You can also open **Webhooks** to browse events. Expand the attempt count to see recent HTTP results and times.
+2. Match the event ID to your receiver logs. Fix the failure and confirm that the receiver can safely acknowledge an event it has already processed. A timeout can happen after the receiver saves the event.
+3. Check the configured origin. Ask the operator to confirm the full URL and signing secret if the endpoint has changed. Select **Replay event** and confirm. HLX sends the original event to the current endpoint with a fresh signature.
+4. Watch for **Delivered** and confirm the alert clears. If another retry is scheduled, let it finish. If delivery fails again, the same alert shows the updated result. [Retry schedule and signatures](p02-foundation.md#webhook-delivery)
+
 ## Remove a project member
 
 1. Open **Members** as the project owner. Check the person's invited address, role, and join date. For accounts added directly by an operator, use the membership ID to confirm the account with the operator. Owners cannot be removed.

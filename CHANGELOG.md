@@ -4,6 +4,7 @@ All notable changes to `hlx` will be recorded here.
 
 ## [Unreleased]
 
+- Let owners inspect webhook delivery attempts and replay failed events from the dashboard. A successful replay clears the alert and preserves the original event ID and payload.
 - Let project owners review and remove members. Close the removed member’s open project and clear expired invite links from the dashboard.
 - Let owners name, rotate, and revoke project API keys from the dashboard. Show active keys and revocation history without revealing saved credentials.
 - Let project members and API clients unpublish ready videos while retaining private preview. Publishing again creates a new embed URL and leaves the old link inactive.

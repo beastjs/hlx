@@ -31,9 +31,10 @@ P01–P08 passed on staging. The first beta went well. Since `v0.1.0-beta.1`, th
 
 **Member management passed on staging on December 12.** Owners can [review and remove project members](pilot-quickstart.md#remove-a-project-member). Removed members lost dashboard access and new API requests returned 403. A controlled browser clock verified that expired invitations and share links disappear. [Staging results](pilot-acceptance.md#member-management-staging-verification)
 
+**Webhook recovery passed on staging on December 13.** Owners can [inspect and replay failed events](pilot-quickstart.md#replay-a-failed-webhook). A receiver verified the replay after six failed attempts and processed the event only once. Successful delivery cleared the alert. [Staging results](pilot-acceptance.md#webhook-replay-staging-verification)
+
 | Work | Acceptance test |
 | --- | --- |
-| Make webhook failures actionable. Show endpoint status and recent attempts, then allow an owner to replay a failed event. Keep initial endpoint provisioning with the operator for this release. | A receiver fails through the retry limit, recovers, verifies a signed replay with the original event ID and body, and deduplicates it. Successful delivery clears the alert. |
 | Separate the developer guide from the [operator setup](pilot-quickstart.md). Include a runnable upload and receiver example, error responses, retries, and embed lifecycle. | After project and endpoint provisioning, a new developer can go from a project key to a working external embed using only the guide. |
 
 ## 3. Production rehearsal — start alongside the release candidate

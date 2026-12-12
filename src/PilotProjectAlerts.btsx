@@ -1,6 +1,6 @@
 import type { ProjectAlert } from './lib/pilot-client'
 
-props { alerts }: { alerts: ProjectAlert[] | 'error' | null }
+props { alerts, inspect }: { alerts: ProjectAlert[] | 'error' | null; inspect: (eventId: string) => void }
 
 section.tools(aria-labelledby="project-alerts")
   h2#project-alerts.eyebrow Project alerts
@@ -21,4 +21,6 @@ section.tools(aria-labelledby="project-alerts")
                 code #{alert.assetId}
               if alert.kind === 'failed_webhook'
                 p #{alert.eventType} · #{alert.attempts} #{alert.attempts === 1 ? 'attempt' : 'attempts'} · #{alert.status === null ? 'No HTTP response' : 'HTTP ' + alert.status}
+              if alert.eventId
+                button.text-link(type="button" onClick={() => { if (alert.eventId) inspect(alert.eventId); }}) Review delivery
             time.note(datetime={new Date(alert.detectedAt).toISOString()}) #{new Date(alert.detectedAt).toLocaleString()}

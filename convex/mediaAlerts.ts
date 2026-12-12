@@ -21,13 +21,24 @@ export async function resolveStalledEncode(db: MutationCtx['db'], jobId: string,
 }
 
 export async function recordWebhookFailure(db: MutationCtx['db'], eventId: string, attempts: number, status: number | null, detectedAt: number) {
-  if (await alertBySource(db, 'failed_webhook', eventId)) return
+  const existing = await alertBySource(db, 'failed_webhook', eventId)
+  if (existing) {
+    if (existing.attempts < attempts) {
+      await db.patch('mediaAlerts', existing._id, { attempts, status, detectedAt, resolvedAt: null })
+    }
+    return
+  }
   const event = await db.query('mediaEvents').withIndex('by_event_id', index => index.eq('eventId', eventId)).unique()
   if (!event) return
   await db.insert('mediaAlerts', {
     projectId: event.projectId, sourceId: eventId, kind: 'failed_webhook', assetId: event.assetId,
     detectedAt, resolvedAt: null, attempts, status, eventType: event.type,
   })
+}
+
+export async function resolveWebhookFailure(db: MutationCtx['db'], eventId: string, now: number) {
+  const alert = await alertBySource(db, 'failed_webhook', eventId)
+  if (alert?.resolvedAt === null) await db.patch('mediaAlerts', alert._id, { resolvedAt: now })
 }
 
 async function recordStalledEncode(db: MutationCtx['db'], job: Doc<'mediaJobs'>, now: number) {
@@ -86,7 +97,7 @@ export const list = query({
   args: { projectId },
   returns: v.array(v.object({
     id: v.id('mediaAlerts'), kind: alertKind, assetId: v.string(), detectedAt: v.number(),
-    eventType: v.union(eventType, v.null()), status, attempts: v.number(),
+    eventId: v.union(v.string(), v.null()), eventType: v.union(eventType, v.null()), status, attempts: v.number(),
   })),
   handler: async (ctx, { projectId }: { projectId: Id<'projects'> }) => {
     const identity = await ctx.auth.getUserIdentity()
@@ -101,8 +112,8 @@ export const list = query({
     const alerts = await ctx.db.query('mediaAlerts').withIndex('by_project_and_resolved_and_detected', index =>
       index.eq('projectId', projectId).eq('resolvedAt', null),
     ).order('desc').take(100)
-    return alerts.map(({ _id, kind, assetId, detectedAt, eventType, status, attempts }) => ({
-      id: _id, kind, assetId, detectedAt, eventType, status, attempts,
+    return alerts.map(({ _id, kind, sourceId, assetId, detectedAt, eventType, status, attempts }) => ({
+      id: _id, kind, assetId, detectedAt, eventType, status, attempts, eventId: kind === 'failed_webhook' ? sourceId : null,
     }))
   },
 })

@@ -142,6 +142,15 @@ On December 12, 2026, Convex staging dev `wooden-sockeye-108` added `projects.li
 - Advancing the browser clock seven days cleared the pending invite row and share link. The temporary invitation was revoked on the server. The fixture ended with its original owner and unchanged pre-existing invitation.
 - Type checks, build, 36 Convex tests and 7 media tests passed. Tests covered direct owner removal, pagination, duplicate invitations, and stale confirmations after rejoining. A controlled media clock verified that existing private playlist and poster URLs returned 200 immediately before the 35-minute deadline and 403 at expiry.
 
+### Webhook replay staging verification
+
+On December 13, 2026, Convex staging dev `wooden-sockeye-108` retained all 56 prior functions and added owner-only history and replay, an internal operator disconnect mutation and a project index for events. The JavaScript served by dashboard version `2dff205b-78df-4307-a5f5-fbc299e1c198` matched the build. The Linux runner and media Worker stayed unchanged.
+
+- A temporary HTTPS receiver rejected an unsigned request. It processed `asset.ready` event `c3a469f7-0ebb-465a-ac34-f6e31f9f31c6` once and returned HTTP 503 on all six automatic attempts. The observed intervals were 12, 21, 42, 82 and 162 seconds.
+- Chrome 158.0.8127.108 showed the six failures and fit the history at 375 pixels wide. **Review delivery** opened the exact event. Cancelling replay left the failure in place. Confirming replay sent a fresh signature over the same event ID and byte-identical body. The receiver verified all seven requests, recorded one side effect and returned HTTP 204 on replay.
+- The active alert cleared. **Delivered** persisted after reload and the replay action disappeared. A different project's owner could neither read this history nor retrieve the event through their own project.
+- The temporary receiver was disconnected and the video deleted. Storage usage returned to zero. The dashboard retained the event history and showed no configured endpoint. Type checks, build, 39 Convex tests and 8 media tests passed.
+
 ## Release checklist
 
 - [x] From the Wrangler-deployed dashboard, a Firebase user can sign in, see their Convex projects, and reload a protected deep link. A token expired during use is refreshed, and signing out clears the protected view. Another project’s data is inaccessible in Convex and through the media API.

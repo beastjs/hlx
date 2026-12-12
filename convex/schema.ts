@@ -7,7 +7,7 @@ export const assetState = v.union(v.literal('awaiting_upload'), v.literal('queue
 export const jobKind = v.union(v.literal('transcode'), v.literal('cleanup'))
 export const webhookOutcome = v.union(v.literal('delivered'), v.literal('retry'), v.literal('failed'))
 const jobState = v.union(v.literal('queued'), v.literal('running'), v.literal('done'), v.literal('failed'))
-const deliveryState = v.union(v.literal('pending'), v.literal('sending'), v.literal('delivered'), v.literal('failed'))
+export const deliveryState = v.union(v.literal('pending'), v.literal('sending'), v.literal('delivered'), v.literal('failed'))
 export const eventType = v.union(v.literal('asset.ready'), v.literal('asset.failed'))
 export const alertKind = v.union(v.literal('stalled_encode'), v.literal('failed_webhook'))
 const partBinding = v.object({ offset: v.number(), size: v.number(), partNumber: v.number(), digest: v.string() })
@@ -109,7 +109,8 @@ export default defineSchema({
     projectId: v.id('projects'),
     type: eventType,
     body: v.string(),
-  }).index('by_event_id', ['eventId']),
+  }).index('by_event_id', ['eventId'])
+    .index('by_project', ['projectId']),
   mediaWebhookEndpoints: defineTable({
     projectId: v.id('projects'),
     url: v.string(),
@@ -120,6 +121,7 @@ export default defineSchema({
     state: deliveryState,
     attempts: v.number(),
     availableAt: v.number(),
+    replayAfter: v.optional(v.number()),
     alertRecorded: v.optional(v.literal(true)),
   }).index('by_event_id', ['eventId'])
     .index('by_state_and_available', ['state', 'availableAt'])
@@ -129,6 +131,7 @@ export default defineSchema({
     attempt: v.number(),
     status: v.union(v.number(), v.null()),
     outcome: webhookOutcome,
+    replay: v.optional(v.boolean()),
   }).index('by_event_and_attempt', ['eventId', 'attempt']),
   mediaPlaybackDaily: defineTable({
     projectId: v.id('projects'),

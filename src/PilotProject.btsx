@@ -6,6 +6,7 @@ import LibrarySummary from './LibrarySummary.btsx'
 import PilotPlayer from './PilotPlayer.btsx'
 import PilotProjectAlerts from './PilotProjectAlerts.btsx'
 import PilotProjectInvites from './PilotProjectInvites.btsx'
+import PilotProjectWebhooks from './PilotProjectWebhooks.btsx'
 import PilotProjectMembers from './PilotProjectMembers.btsx'
 import PilotProjectKeys from './PilotProjectKeys.btsx'
 import PilotProjectLimits from './PilotProjectLimits.btsx'
@@ -40,6 +41,7 @@ setup
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
+  const [webhookEvent, setWebhookEvent] = useState<string | undefined>(undefined);
   const [alerts, setAlerts] = useState<ProjectAlert[] | 'error' | null>(null);
 
   useEffect(() => {
@@ -53,7 +55,8 @@ setup
   const rows = overview ? assets.slice(0, 5) : assets.filter(asset =>
     asset.id.includes(filter) || videoStatus(asset).toLowerCase().includes(filter));
 
-  function navigate(target: Screen) {
+  function navigate(target: Screen, eventId?: string) {
+    setWebhookEvent(eventId);
     setQuery('');
     if (screen !== target && !uploading) {
       setStatus('');
@@ -265,7 +268,9 @@ DashboardShell(alertCount={alerts === 'error' ? 'error' : alerts?.length} worksp
     if library.workspace && library.workspace.project.role === 'owner'
       fragment
         if screen === 'Alerts'
-          PilotProjectAlerts(alerts={alerts})
+          PilotProjectAlerts(alerts={alerts} inspect={(eventId: string) => navigate('Webhooks', eventId)})
+        if screen === 'Webhooks'
+          PilotProjectWebhooks(client={library.client} eventId={webhookEvent} showAll={() => navigate('Webhooks')})
         if screen === 'Members'
           PilotProjectMembers(client={library.client} projectName={library.workspace.project.name} invite={() => navigate('Invites')})
         if screen === 'Invites'

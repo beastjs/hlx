@@ -1,0 +1,94 @@
+import { useEffect, useState } from 'octane'
+import type { WebhookHistory, projectClient } from './lib/pilot-client'
+
+module
+  interface Props { client: ReturnType<typeof projectClient>; eventId?: string; showAll: () => void }
+  type Delivery = WebhookHistory['events'][number];
+  const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'medium' });
+  const states = { pending: 'Queued', sending: 'Sending', failed: 'Failed', delivered: 'Delivered' };
+
+  function response(status: number | null) {
+    return status === null ? 'No HTTP response' : 'HTTP ' + status;
+  }
+
+props { client, eventId, showAll }: Props
+
+setup
+  const [cursor, setCursor] = useState<string | undefined>(undefined);
+  const [version, setVersion] = useState(0);
+  const [page, setPage] = useState<WebhookHistory | null>(null);
+  const [listError, setListError] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    setListError(false);
+    setError('');
+    setPage(null);
+    return client.watchWebhooks(cursor, eventId, setPage, () => setListError(true));
+  }, [cursor, eventId, version]);
+
+  async function replay(event: Delivery) {
+    if (busy || !page?.endpointOrigin || event.state !== 'failed') return;
+    if (!window.confirm('Replay ' + event.type + ' (' + event.eventId + ') to the current endpoint at ' + page.endpointOrigin + '? The original event ID and body will be sent again. Make sure your receiver ignores duplicates.')) return;
+    setBusy(true);
+    setError('');
+    try {
+      await client.replayWebhook(event.eventId, event.attempts);
+    } catch {
+      setError('Could not confirm replay. Check the latest delivery status and endpoint before trying again.');
+    } finally { setBusy(false); }
+  }
+
+section.tools.webhook-manager(aria-label="Webhook deliveries")
+  if listError
+    div
+      p.error(role="alert") Could not load webhook history.
+      button.text-link(type="button" onClick={() => setVersion(value => value + 1)}) Retry
+  elseif !page
+    p.note(role="status") Loading webhook history…
+  else
+    fragment
+      div
+        h2.eyebrow Endpoint
+        if page.endpointOrigin
+          p Configured · #{page.endpointOrigin}
+        else
+          p No endpoint configured. Ask your operator to connect an HTTPS receiver.
+      header.section-heading
+        h2.eyebrow #{eventId ? 'Event delivery' : 'Recent events'}
+        if eventId
+          button.text-link(type="button" disabled={busy} onClick={showAll}) All events
+      if error
+        p.error(role="alert") #{error}
+      if !page.events.length
+        p.note #{eventId ? 'Event unavailable.' : cursor ? 'No more events.' : 'Events appear when a video finishes processing or fails.'}
+      else
+        ul.data-list
+          each event in page.events key event.eventId
+            li.data-row
+              header.section-heading
+                strong #{event.type}
+                span(role="status" class={event.state === 'failed' ? 'error' : 'note'}) #{event.state ? states[event.state] : 'No delivery scheduled'}
+              div
+                p.note Event · #{event.eventId}
+                p.note Asset · #{event.assetId}
+                p.note Created #{dateFormat.format(event.createdAt)}
+              if event.retryAt
+                p.note Next retry scheduled for #{dateFormat.format(event.retryAt)}
+              if event.recent.length
+                details(open={Boolean(eventId)})
+                  summary #{event.attempts} #{event.attempts === 1 ? 'attempt' : 'attempts'} · Latest #{response(event.recent[0]!.status)}
+                  if event.attempts > event.recent.length
+                    p.note Showing the latest #{event.recent.length} recorded attempts.
+                  each item in event.recent key item.attempt
+                    p.note #{item.attempt} · #{item.replay ? 'Replay · ' : ''}#{response(item.status)} · #{item.outcome} · #{dateFormat.format(item.at)}
+              if event.state === 'failed' && page.endpointOrigin
+                div
+                  button.secondary(type="button" disabled={busy} onClick={() => replay(event)}) Replay event
+      if cursor || page.nextCursor
+        div.pagination
+          if cursor
+            button.text-link(type="button" disabled={busy} onClick={() => setCursor(undefined)}) Newest events
+          if page.nextCursor
+            button.text-link(type="button" disabled={busy} onClick={() => { if (page?.nextCursor) setCursor(page.nextCursor); }}) Next page

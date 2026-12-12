@@ -219,3 +219,51 @@ test('issued private playback URLs work only until the 35-minute grant expires',
     setSystemTime()
   }
 })
+
+test('a signed replay after exhaustion keeps the event identity and permits receiver deduplication', async () => {
+  const eventId = crypto.randomUUID()
+  const secret = 'webhook-receiver-test-secret-32-bytes'
+  const body = JSON.stringify({ id: eventId, type: 'asset.ready', data: { assetId: crypto.randomUUID() } })
+  const receipt = 'replay:6:' + eventId
+  const results: object[] = []
+  const processed = new Set<string>()
+  const timestamps: number[] = []
+  let effects = 0
+  const rpc = (async (operation: string, args: object) => {
+    if (operation === 'claimWebhook') {
+      const replay = results.length === 6
+      return { eventId: replay ? receipt : eventId, attempt: replay ? 1 : results.length + 1,
+        url: 'https://receiver.invalid', secret, body }
+    }
+    if (operation === 'finishWebhook') results.push(args)
+    return null
+  }) as MediaRpc
+  const receiver = (async (_url, options) => {
+    const signature = new Headers(options?.headers).get('HLX-Signature') ?? ''
+    const timestamp = Math.floor(Date.now() / 1000)
+    const expected = createHmac('sha256', secret).update(timestamp + '.' + body).digest('hex')
+    if (signature !== 't=' + timestamp + ',v1=' + expected || options?.body !== body) return new Response(null, { status: 401 })
+    timestamps.push(timestamp)
+    const { id } = JSON.parse(options.body)
+    if (!processed.has(id)) {
+      processed.add(id)
+      effects++
+    }
+    return new Response(null, { status: results.length < 6 ? 503 : 204 })
+  }) as typeof fetch
+  try {
+    for (let i = 0; i < 7; i++) {
+      setSystemTime(Date.UTC(2026, 11, 12, 0, i))
+      await deliverConvexWebhook(rpc, receiver)
+    }
+  } finally {
+    setSystemTime()
+  }
+  expect(new Set(timestamps).size).toBe(7)
+  expect(effects).toBe(1)
+  expect(results.slice(0, 5)).toEqual(Array.from({ length: 5 }, (_, i) => ({ eventId, attempt: i + 1, status: 503, outcome: 'retry' })))
+  expect(results.slice(-2)).toEqual([
+    { eventId, attempt: 6, status: 503, outcome: 'failed' },
+    { eventId: receipt, attempt: 1, status: 204, outcome: 'delivered' },
+  ])
+})

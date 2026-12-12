@@ -35,8 +35,6 @@ const mutations = {
   reserveOutput: internal.mediaQuotas.reserveOutput,
   releaseOutput: internal.mediaQuotas.releaseOutput,
   configureWebhook: internal.mediaWebhooks.configureWebhook,
-  claimWebhook: internal.mediaWebhooks.claimWebhook,
-  finishWebhook: internal.mediaWebhooks.finishWebhook,
 }
 
 function reply(value: unknown, status = 200) {
@@ -65,6 +63,22 @@ http.route({
       return reply({ error: 'Expected an operation and its arguments.' }, 400)
     }
     const { op, args } = body
+    // The runner counts attempts from one per retry cycle and echoes eventId as
+    // a receipt. Keep the signed body unchanged and fence late completions by
+    // translating replay receipts back to the lifetime attempt number.
+    if (op === 'claimWebhook') {
+      const job = await ctx.runMutation(internal.mediaWebhooks.claimWebhook, {})
+      if (!job?.replayAfter) return reply(job)
+      const { replayAfter, eventId, attempt, ...payload } = job
+      return reply({ ...payload, eventId: `replay:${replayAfter}:${eventId}`, attempt: attempt - replayAfter })
+    }
+    if (op === 'finishWebhook') {
+      const input = args as { eventId: string; attempt: number; status: number | null; outcome: 'delivered' | 'retry' | 'failed' }
+      const receipt = /^replay:(\d+):(.+)$/.exec(input.eventId)
+      return reply(await ctx.runMutation(internal.mediaWebhooks.finishWebhook, receipt
+        ? { ...input, eventId: receipt[2]!, attempt: Number(receipt[1]) + input.attempt }
+        : input))
+    }
     if (op === 'projectMetrics') {
       // Cache by UTC day so the window advances even when the data is unchanged.
       const today = new Date().setUTCHours(0, 0, 0, 0)

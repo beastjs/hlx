@@ -65,6 +65,7 @@ export function inviteError(reason: unknown, fallback: string) {
   return reason instanceof ConvexError && typeof reason.data === 'string' ? reason.data : fallback
 }
 
+export type WebhookHistory = FunctionReturnType<typeof api.mediaWebhooks.history>
 export type ProjectAlert = FunctionReturnType<typeof api.mediaAlerts.list>[number]
 
 export function watchProjectAlerts(user: User, projectId: Project['projectId'],
@@ -143,6 +144,11 @@ export function projectClient(user: User, projectId: Project['projectId']) {
     unpublish: (id: string) => request<Asset>(`/v1/assets/${id}/unpublish`, { method: 'POST' }),
     remove: (id: string) => request<void>(`/v1/assets/${id}`, { method: 'DELETE' }),
     reportError: (id: string) => request<void>(`/v1/assets/${id}/playback-errors`, { method: 'POST' }),
+    watchWebhooks: (cursor: string | undefined, eventId: string | undefined,
+      onUpdate: (history: WebhookHistory) => void, onError: () => void) =>
+      watchAuthenticated(user, client => client.onUpdate(api.mediaWebhooks.history, { projectId, cursor, eventId }, onUpdate, onError), onError),
+    replayWebhook: async (eventId: string, expectedAttempts: number) =>
+      (await signedInConvex(user)).mutation(api.mediaWebhooks.replay, { projectId, eventId, expectedAttempts }),
     listMembers: async (cursor?: string) =>
       (await signedInConvex(user)).query(api.projects.listMembers, { projectId, cursor }),
     removeMember: async (membershipId: ProjectMember['membershipId']) =>
