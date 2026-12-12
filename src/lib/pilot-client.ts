@@ -144,6 +144,10 @@ export function projectClient(user: User, projectId: Project['projectId']) {
     unpublish: (id: string) => request<Asset>(`/v1/assets/${id}/unpublish`, { method: 'POST' }),
     remove: (id: string) => request<void>(`/v1/assets/${id}`, { method: 'DELETE' }),
     reportError: (id: string) => request<void>(`/v1/assets/${id}/playback-errors`, { method: 'POST' }),
+    retryCleanup: async (alert: ProjectAlert) =>
+      (await signedInConvex(user)).mutation(api.mediaAlerts.retryCleanup, {
+        projectId, alertId: alert.id, expectedAttempts: alert.attempts,
+      }),
     watchWebhooks: (cursor: string | undefined, eventId: string | undefined,
       onUpdate: (history: WebhookHistory) => void, onError: () => void) =>
       watchAuthenticated(user, client => client.onUpdate(api.mediaWebhooks.history, { projectId, cursor, eventId }, onUpdate, onError), onError),

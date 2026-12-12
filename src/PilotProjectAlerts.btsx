@@ -1,9 +1,33 @@
+import { useState } from 'octane'
 import type { ProjectAlert } from './lib/pilot-client'
 
-props { alerts, inspect }: { alerts: ProjectAlert[] | 'error' | null; inspect: (eventId: string) => void }
+module
+  interface Props {
+    alerts: ProjectAlert[] | 'error' | null
+    inspect: (eventId: string) => void
+    retryCleanup: (alert: ProjectAlert) => Promise<null>
+  }
+  const titles = { stalled_encode: 'Encode stalled', failed_webhook: 'Webhook delivery failed', failed_cleanup: 'Storage cleanup failed' };
+
+props { alerts, inspect, retryCleanup }: Props
+
+setup
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  async function retry(alert: ProjectAlert) {
+    if (busy || alert.cleanupRetrying || !window.confirm('Retry storage cleanup for ' + alert.assetId + '? This permanently removes any remaining files for this deleted video.')) return;
+    setBusy(true);
+    setError('');
+    try { await retryCleanup(alert); }
+    catch { setError('Could not confirm the cleanup retry. Check the current alert before trying again.'); }
+    finally { setBusy(false); }
+  }
 
 section.tools(aria-labelledby="project-alerts")
   h2#project-alerts.eyebrow Project alerts
+  if error
+    p.error(role="alert") #{error}
   div(aria-live="polite")
     if alerts === 'error'
       p.error Could not refresh project alerts.
@@ -16,11 +40,18 @@ section.tools(aria-labelledby="project-alerts")
         each alert in alerts key alert.id
           li.data-row
             div
-              strong #{alert.kind === 'stalled_encode' ? 'Encode stalled' : 'Webhook delivery failed'}
+              strong #{titles[alert.kind]}
               p
                 code #{alert.assetId}
               if alert.kind === 'failed_webhook'
                 p #{alert.eventType} · #{alert.attempts} #{alert.attempts === 1 ? 'attempt' : 'attempts'} · #{alert.status === null ? 'No HTTP response' : 'HTTP ' + alert.status}
+              if alert.kind === 'failed_cleanup'
+                fragment
+                  p #{alert.attempts} attempts · Storage counts against quota until cleanup succeeds.
+                  if alert.cleanupRetrying
+                    p.note Retrying cleanup…
+                  else
+                    button.text-link(type="button" disabled={busy} onClick={() => retry(alert)}) Retry cleanup
               if alert.eventId
                 button.text-link(type="button" onClick={() => { if (alert.eventId) inspect(alert.eventId); }}) Review delivery
             time.note(datetime={new Date(alert.detectedAt).toISOString()}) #{new Date(alert.detectedAt).toLocaleString()}

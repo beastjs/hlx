@@ -4,6 +4,7 @@ All notable changes to `hlx` will be recorded here.
 
 ## [Unreleased]
 
+- Expire unfinished uploads after 24 hours of inactivity. Keep storage reserved until cleanup succeeds and let owners retry failed cleanup from Alerts.
 - Publish the HLX developer guide at `/docs` with searchable API and playback references, downloadable Bun examples for uploads and signed webhooks, and example tests in CI.
 - Let owners inspect webhook delivery attempts and replay failed events from the dashboard. A successful replay clears the alert and preserves the original event ID and payload.
 - Let project owners review and remove members. Close the removed member’s open project and clear expired invite links from the dashboard.

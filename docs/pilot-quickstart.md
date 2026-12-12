@@ -78,7 +78,7 @@ On the project owner's dashboard, use **Project invites** to create a link for t
 
 Owners can check **Project alerts** for encodes that have waited five minutes to start, had an expired processing lease for at least one minute, or run for 45 minutes on the same attempt. Stalled alerts clear when an attempt finishes, a new attempt starts, or the video is deleted. Webhook alerts appear once delivery stops retrying and show the event, attempt count, and last response status.
 
-Each project starts with 20 upload starts per UTC hour and 10 GB of media storage. The dashboard shows current usage and the next reset. Storage includes originals, generated playback files, and space reserved by uploads and encodes in progress. Delete abandoned uploads or unwanted videos to reclaim space once cleanup completes. [Media limits API](p02-foundation.md#project-limits)
+Each project starts with 20 upload starts per UTC hour and 10 GB of media storage. The dashboard shows current usage and the next reset. Storage includes originals, generated playback files, and space reserved by uploads and encodes in progress. Unfinished uploads expire after 24 hours without a valid part transfer. You can also delete an upload or video manually. Space becomes available when cleanup succeeds. [Media limits API](p02-foundation.md#project-limits)
 
 1. Sign in on the dashboard and open the pilot project. Under **Developer API keys**, issue a project key and store it securely. Repeat with a different project to get a second key for the isolation check.
 2. Configure an HTTPS webhook receiver with the signing secret. Upload a video through the dashboard, wait for `asset.ready`, preview it, and publish it. Paste the copied iframe into a page on another origin. [Webhook verification](p02-foundation.md#webhook-delivery)
@@ -90,6 +90,12 @@ HLX_SMOKE_MEDIA_ORIGIN=https://hlx-media-staging.phtn458.workers.dev \
 ```
 
 The smoke check repeats a multipart chunk, waits for HLS, verifies project isolation and private playback, then publishes, unpublishes, and republishes the video. It checks that the new link works and polls the old public media URLs for expiry before deleting its test asset. Allow about an extra minute for the cache check. Run the browser and webhook checks separately for staging sign-off. [Pilot acceptance](pilot-acceptance.md)
+
+## Retry failed storage cleanup
+
+1. As the project owner, open **Alerts** and find **Storage cleanup failed**. Note the asset ID and attempt count. The asset is already unavailable, but its storage can still count against the project limit.
+2. Have the operator check the runner logs and R2 access for that asset. Once the problem is fixed, choose **Retry cleanup** and confirm the asset ID. This retries deletion and cannot restore the video.
+3. Wait for the alert to clear and check storage usage. Each retry allows up to eight more attempts. If they all fail, the same alert shows the updated total. Share the asset ID and attempt count with the operator before retrying again.
 
 ## Replay a failed webhook
 

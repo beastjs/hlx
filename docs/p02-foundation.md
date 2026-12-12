@@ -34,6 +34,14 @@ After unpublishing, the old playback lookup immediately returns 404. Replace any
 
 `deliveryBytes` is the sum of `originBytes` and `cacheBytes`. The media Worker reports cache hits to the runner in the background, and the runner updates the owning project's daily Convex counters. The Worker can keep serving cached video if the runner is temporarily unavailable. Delivery reports made during that period may be missed.
 
+## Upload expiry
+
+An unfinished upload expires 24 hours after creation or its last valid part transfer. A valid new part or an identical retry restarts the clock. Reading status, listing assets and sending conflicting bytes do not extend the session. After expiry, part requests return HTTP 404. Start a new upload and use the new asset ID and credentials. Completed uploads have no inactivity deadline.
+
+Every five minutes, Convex marks up to 50 expired uploads as deleted and queues cleanup in the same transaction. An expired asset can still appear in the list until its batch runs. The first scan of a session created before this change gives it a full 24 hours. The runner aborts unfinished multipart uploads and removes stored files. Expiry and manual deletion both retain reservations until cleanup succeeds and leave the hourly upload count intact.
+
+After eight unsuccessful cleanup attempts, the project owner can [retry cleanup](pilot-quickstart.md#retry-failed-storage-cleanup) from Alerts. The alert stays open until the runner confirms success.
+
 ## API key management
 
 Only a project owner's Firebase session can manage keys. A developer key cannot create or revoke credentials. The dashboard reads active and revoked keys separately through `projectKeys.list` in Convex. Each page contains up to 25 records, newest first, with key ID, optional name, creation time, and revocation time. The list never returns the token or its hash.

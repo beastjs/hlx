@@ -9,7 +9,7 @@ export const webhookOutcome = v.union(v.literal('delivered'), v.literal('retry')
 const jobState = v.union(v.literal('queued'), v.literal('running'), v.literal('done'), v.literal('failed'))
 export const deliveryState = v.union(v.literal('pending'), v.literal('sending'), v.literal('delivered'), v.literal('failed'))
 export const eventType = v.union(v.literal('asset.ready'), v.literal('asset.failed'))
-export const alertKind = v.union(v.literal('stalled_encode'), v.literal('failed_webhook'))
+export const alertKind = v.union(v.literal('stalled_encode'), v.literal('failed_webhook'), v.literal('failed_cleanup'))
 const partBinding = v.object({ offset: v.number(), size: v.number(), partNumber: v.number(), digest: v.string() })
 
 export default defineSchema({
@@ -43,6 +43,7 @@ export default defineSchema({
     projectId: v.id('projects'),
     state: assetState,
     createdAt: v.number(),
+    uploadExpiresAt: v.optional(v.number()),
     deletedAt: v.union(v.number(), v.null()),
     playbackId: v.optional(v.string()),
     outputPrefix: v.optional(v.string()),
@@ -51,6 +52,7 @@ export default defineSchema({
     quotaSource: v.optional(v.union(v.literal('reserved'), v.literal('released'))),
     quotaOutputs: v.optional(v.array(v.object({ attempt: v.number(), bytes: v.number() }))),
   }).index('by_asset_id', ['assetId'])
+    .index('by_state_deleted_and_upload_expiry', ['state', 'deletedAt', 'uploadExpiresAt'])
     .index('by_playback_id', ['playbackId'])
     .index('by_project_and_created', ['projectId', 'createdAt'])
     .index('by_project_state_and_quota_source', ['projectId', 'state', 'quotaSource'])
@@ -97,10 +99,12 @@ export default defineSchema({
     attempts: v.number(),
     availableAt: v.number(),
     startedAt: v.optional(v.number()),
+    cleanupRetryAfter: v.optional(v.number()),
     stallAlerted: v.optional(v.literal(true)),
   }).index('by_job_id', ['jobId'])
     .index('by_asset_and_kind', ['assetId', 'kind'])
     .index('by_kind_and_state_and_available', ['kind', 'state', 'availableAt'])
+    .index('by_kind_state_and_cleanup_retry', ['kind', 'state', 'cleanupRetryAfter'])
     .index('by_kind_state_stall_and_available', ['kind', 'state', 'stallAlerted', 'availableAt'])
     .index('by_kind_state_stall_and_started', ['kind', 'state', 'stallAlerted', 'startedAt']),
   mediaEvents: defineTable({
@@ -161,6 +165,7 @@ export default defineSchema({
     kind: alertKind,
     assetId: v.string(),
     detectedAt: v.number(),
+    cleanupRetrying: v.optional(v.boolean()),
     resolvedAt: v.union(v.number(), v.null()),
     eventType: v.union(eventType, v.null()),
     status: v.union(v.number(), v.null()),

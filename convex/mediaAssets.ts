@@ -1,5 +1,6 @@
 import { ConvexError, v } from 'convex/values'
-import { internalMutation, internalQuery } from './_generated/server'
+import type { Doc } from './_generated/dataModel'
+import { internalMutation, internalQuery, type MutationCtx } from './_generated/server'
 import { resolveStalledEncode } from './mediaAlerts'
 import { assetId, assetView, getAsset, jobForAsset, projectAsset, projectId, publicAsset, queueMediaJob } from './mediaModel'
 
@@ -156,6 +157,16 @@ export const unpublishAsset = internalMutation({
   },
 })
 
+export async function markDeleted(ctx: MutationCtx, asset: Doc<'mediaAssets'>, jobId: string, now: number) {
+  const { assetId } = asset
+  const transcode = await jobForAsset(ctx.db, assetId, 'transcode')
+  const cleanupAt = transcode?.state === 'running' ? Math.max(now, transcode.availableAt) : now
+  if (transcode?.stallAlerted) await resolveStalledEncode(ctx.db, transcode.jobId, now)
+  if (transcode?.state === 'queued') await ctx.db.patch('mediaJobs', transcode._id, { state: 'done' })
+  await ctx.db.patch('mediaAssets', asset._id, { deletedAt: now, uploadExpiresAt: undefined })
+  await queueMediaJob(ctx, jobId, assetId, 'cleanup', cleanupAt)
+}
+
 export const deleteAsset = internalMutation({
   args: { projectId, assetId, jobId: v.string() },
   returns: v.boolean(),
@@ -164,13 +175,7 @@ export const deleteAsset = internalMutation({
     if (!asset) return false
     if (asset.deletedAt !== null) return true
 
-    const now = Date.now()
-    const transcode = await jobForAsset(ctx.db, assetId, 'transcode')
-    const cleanupAt = transcode?.state === 'running' ? Math.max(now, transcode.availableAt) : now
-    if (transcode?.stallAlerted) await resolveStalledEncode(ctx.db, transcode.jobId, now)
-    if (transcode?.state === 'queued') await ctx.db.patch('mediaJobs', transcode._id, { state: 'done' })
-    await ctx.db.patch('mediaAssets', asset._id, { deletedAt: now })
-    await queueMediaJob(ctx, jobId, assetId, 'cleanup', cleanupAt)
+    await markDeleted(ctx, asset, jobId, Date.now())
     return true
   },
 })

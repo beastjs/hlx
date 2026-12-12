@@ -268,7 +268,7 @@ DashboardShell(alertCount={alerts === 'error' ? 'error' : alerts?.length} worksp
     if library.workspace && library.workspace.project.role === 'owner'
       fragment
         if screen === 'Alerts'
-          PilotProjectAlerts(alerts={alerts} inspect={(eventId: string) => navigate('Webhooks', eventId)})
+          PilotProjectAlerts(alerts={alerts} retryCleanup={library.client.retryCleanup} inspect={(eventId: string) => navigate('Webhooks', eventId)})
         if screen === 'Webhooks'
           PilotProjectWebhooks(client={library.client} eventId={webhookEvent} showAll={() => navigate('Webhooks')})
         if screen === 'Members'

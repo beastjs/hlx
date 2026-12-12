@@ -2,7 +2,8 @@ import { expect, setSystemTime, test } from 'bun:test'
 import { createHmac } from 'node:crypto'
 import { createDashboardIdentity } from './identity'
 import { deliverConvexWebhook } from './container'
-import { createConvexStore, type MediaRpc } from './convex-store'
+import { processCleanup } from './worker'
+import { createConvexJobs, createConvexStore, type MediaRpc } from './convex-store'
 import { createMediaRoutes } from './api'
 import { createPlayback } from './playback'
 import { createProjectCapacity, type UploadQuotaDecision } from './quota'
@@ -265,5 +266,36 @@ test('a signed replay after exhaustion keeps the event identity and permits rece
   expect(results.slice(-2)).toEqual([
     { eventId, attempt: 6, status: 503, outcome: 'failed' },
     { eventId: receipt, attempt: 1, status: 204, outcome: 'delivered' },
+  ])
+})
+
+test('cleanup aborts unfinished multipart uploads and only reports success after all objects are removed', async () => {
+  const calls: string[] = []
+  const jobs = createConvexJobs((async (op: string, args: { success: boolean }) => {
+    if (op === 'finishCleanup') calls.push('finish ' + args.success)
+    return true
+  }) as MediaRpc)
+  const job = { projectId: 'a', assetId: 'abandoned', id: 'cleanup', attempt: 1,
+    bucket: 'input', objectKey: 'upload/source.mp4', multipartId: 'transfer', generation: null }
+  let unavailable = true
+  const storage = {
+    async abortMultipart(bucket: string, key: string, id: string) {
+      calls.push(['abort', bucket, key, id].join(' '))
+      if (unavailable) throw new Error('Storage unavailable')
+    },
+    async delete(bucket: string, key: string) { calls.push('delete ' + bucket + '/' + key) },
+    async list(_bucket: string, prefix: string) {
+      return { keys: [prefix + 'poster.jpg', 'another-project/poster.jpg'], bytes: 42, nextPageToken: undefined }
+    },
+  }
+  await processCleanup(jobs, job, storage, 'output')
+  expect(calls).toEqual(['abort input upload/source.mp4 transfer', 'finish false'])
+  unavailable = false
+  await processCleanup(jobs, { ...job, attempt: 2 }, storage, 'output')
+  expect(calls.slice(2)).toEqual([
+    'abort input upload/source.mp4 transfer',
+    'delete input/upload/source.mp4',
+    'delete output/projects/a/assets/abandoned/attempts/poster.jpg',
+    'finish true',
   ])
 })

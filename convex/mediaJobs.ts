@@ -1,12 +1,13 @@
 import { v } from 'convex/values'
 import type { Doc } from './_generated/dataModel'
 import { internalMutation, internalQuery } from './_generated/server'
-import { resolveStalledEncode } from './mediaAlerts'
+import { recordCleanupFailure, resolveCleanupFailure, resolveStalledEncode } from './mediaAlerts'
 import { appendMediaEvent, getAsset, hasJobLease, jobById, jobForAsset, projectId, uploadForAsset, type MediaDb } from './mediaModel'
 import { finishOutputReservation, releaseCleanupReservations } from './mediaQuotas'
 import { jobKind } from './schema'
 
 const leaseMs = 45_000
+const cleanupAttempts = 8
 const attemptArgs = { jobId: v.string(), attempt: v.number() }
 const claimedJob = v.object({
   id: v.string(), assetId: v.string(), projectId, attempt: v.number(), bucket: v.union(v.string(), v.null()),
@@ -50,6 +51,11 @@ export const claimJob = internalMutation({
         continue
       }
       if (kind === 'cleanup') {
+        // A worker that lost its lease may never report the final failure.
+        if (job.attempts - (job.cleanupRetryAfter ?? 0) >= cleanupAttempts) {
+          await recordCleanupFailure(db, job, now)
+          continue
+        }
         const transcode = await jobForAsset(db, job.assetId, 'transcode')
         if (transcode?.state === 'running' && transcode.availableAt > now) {
           await db.patch('mediaJobs', job._id, { state: 'queued', availableAt: transcode.availableAt })
@@ -101,11 +107,17 @@ export const finishCleanup = internalMutation({
     if (success && job.state === 'done') return true
     if (!hasJobLease(job, attempt, now)) return false
 
-    const state = success ? 'done' : attempt >= 8 ? 'failed' : 'queued'
-    await db.patch('mediaJobs', job._id, { state, availableAt: now + Math.min(300, 2 ** attempt) * 1000 })
+    const cycleAttempt = attempt - (job.cleanupRetryAfter ?? 0)
     if (success) {
       const asset = await getAsset(db, job.assetId)
-      if (asset) await releaseCleanupReservations(db, asset)
+      if (!asset || asset.deletedAt === null) return false
+      await releaseCleanupReservations(db, asset)
+      await db.patch('mediaJobs', job._id, { state: 'done', availableAt: now })
+      if (job.cleanupRetryAfter !== undefined) await resolveCleanupFailure(db, jobId, now)
+    } else if (cycleAttempt >= cleanupAttempts) {
+      await recordCleanupFailure(db, job, now)
+    } else {
+      await db.patch('mediaJobs', job._id, { state: 'queued', availableAt: now + 2 ** cycleAttempt * 1000 })
     }
     return true
   },

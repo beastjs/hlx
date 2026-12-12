@@ -160,6 +160,15 @@ On December 13, 2026, the [HLX developer docs](https://hlx.phtn458.workers.dev/d
 - Unpublishing retired the playback lookup with 404. The test video was deleted, the project key revoked and the temporary receiver disconnected. Storage usage returned to zero.
 - Type checks, build, 39 Convex tests, 8 media tests and 2 example tests passed. The example tests cover upload credentials, byte ranges, opt-in publication, signature verification and duplicate events.
 
+### Upload expiry staging verification
+
+On December 13, 2026, staging ran dashboard version `1d8b62f1-ed26-4781-861c-2d5e6b0ae0b7` and Convex source tree `11258800ba24`. The media Worker and Linux runner were unchanged. Three disposable uploads reserved 13,222,421 bytes each. A temporary internal function set the stalled session's deadline in the past, shortened the active session's deadline and seeded a deleted asset with eight failed cleanup attempts. The function was removed before the scheduled cleanup ran.
+
+- The active upload sent 8 MiB and renewed its 24-hour window. Convex logged expiry scans at 00:49:30 and 00:54:30 Manila time. The second scan queued the stalled upload for cleanup. Its token returned HTTP 404. Only the active and failed uploads remained open in R2, with 26,444,842 bytes still reserved.
+- Chrome 158.0.8127.108 showed the owner the failed asset ID and eight attempts. The alert fit at 375 pixels and persisted after cancellation and reload. Confirming **Retry cleanup** cleared the alert in the open tab. One multipart upload and 13,222,421 reserved bytes remained.
+- The active upload finished with HTTP 201 and reached `ready`. Its private HLS master playlist, rendition playlist, first segment and poster returned HTTP 200. Deleting the test video left zero open multipart uploads, active assets, active alerts or bytes in use.
+- Type checks, build, 44 Convex tests, 9 media tests and 2 docs tests passed. A controlled clock exercised 73 hours of intermittent progress, full grace periods for existing sessions, repeated failures, expired leases and stale retry requests. A simulated R2 failure verified that cleanup reports failure when multipart abort fails.
+
 ## Release checklist
 
 - [x] From the Wrangler-deployed dashboard, a Firebase user can sign in, see their Convex projects, and reload a protected deep link. A token expired during use is refreshed, and signing out clears the protected view. Another project’s data is inaccessible in Convex and through the media API.

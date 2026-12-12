@@ -1,4 +1,5 @@
 import { ConvexError, v } from 'convex/values'
+import { markDeleted } from './mediaAssets'
 import { internalMutation, internalQuery } from './_generated/server'
 import { appendMediaEvent, assetId, byObject, getAsset, projectId, queueMediaJob, type MediaDb } from './mediaModel'
 import { finishSourceReservation, quotaReading, reserveUpload, uploadQuotaDecision } from './mediaQuotas'
@@ -7,6 +8,33 @@ const location = { bucket: v.string(), objectKey: v.string() }
 const uploadAuth = { uploadId: v.string(), tokenHash: v.string() }
 const part = { offset: v.number(), size: v.number(), partNumber: v.number() }
 const partLimit = 10_000
+const inactivityMs = 24 * 60 * 60 * 1000
+const expiryBatch = 50
+
+// Only open sessions have a deadline. Upgraded sessions get a full grace
+// period on their first scan because their last activity was not recorded.
+export const expireInactive = internalMutation({
+  args: {},
+  returns: v.object({ initialized: v.number(), expired: v.number() }),
+  handler: async ctx => {
+    const now = Date.now()
+    const [legacy, expired] = await Promise.all([
+      ctx.db.query('mediaAssets').withIndex('by_state_deleted_and_upload_expiry', index =>
+        index.eq('state', 'awaiting_upload').eq('deletedAt', null).eq('uploadExpiresAt', undefined),
+      ).take(expiryBatch),
+      ctx.db.query('mediaAssets').withIndex('by_state_deleted_and_upload_expiry', index =>
+        index.eq('state', 'awaiting_upload').eq('deletedAt', null).gte('uploadExpiresAt', 0).lte('uploadExpiresAt', now),
+      ).take(expiryBatch),
+    ])
+    for (const asset of legacy) {
+      await ctx.db.patch('mediaAssets', asset._id, { uploadExpiresAt: now + inactivityMs })
+    }
+    for (const asset of expired) {
+      await markDeleted(ctx, asset, 'expiry-' + asset._id, now)
+    }
+    return { initialized: legacy.length, expired: expired.length }
+  },
+})
 
 function uploadById(db: MediaDb, uploadId: string) {
   return db.query('mediaUploads').withIndex('by_upload_id', index => index.eq('uploadId', uploadId)).unique()
@@ -16,7 +44,8 @@ async function uploadForToken(db: MediaDb, uploadId: string, tokenHash: string) 
   const upload = await uploadById(db, uploadId)
   if (!upload || upload.tokenHash !== tokenHash) return null
   const asset = await getAsset(db, upload.assetId)
-  return asset?.deletedAt === null ? { upload, asset } : null
+  if (asset?.deletedAt !== null || (asset.uploadExpiresAt !== undefined && asset.uploadExpiresAt <= Date.now())) return null
+  return { upload, asset }
 }
 
 function partByNumber(db: MediaDb, uploadId: string, partNumber: number) {
@@ -45,7 +74,7 @@ export const createUpload = internalMutation({
     const createdAt = Date.now()
     const decision = await reserveUpload(db, projectId, upload.sizeBytes, revision, storedBytes, createdAt)
     if (decision.kind !== 'accepted') return decision
-    await db.insert('mediaAssets', { assetId: upload.assetId, projectId, state: 'awaiting_upload', createdAt, deletedAt: null, quotaSource: 'reserved' })
+    await db.insert('mediaAssets', { assetId: upload.assetId, projectId, state: 'awaiting_upload', createdAt, uploadExpiresAt: createdAt + inactivityMs, deletedAt: null, quotaSource: 'reserved' })
     await db.insert('mediaUploads', { ...upload, nextOffset: 0, partsRecorded: 0 })
     return decision
   },
@@ -88,19 +117,22 @@ export const preparePart = internalMutation({
 
     if (partNumber <= upload.partsRecorded) {
       const stored = await partByNumber(db, uploadId, partNumber)
-      return stored?.offset === offset && stored.size === size && stored.digest === digest
-        ? { kind: 'stored' as const, nextOffset: upload.nextOffset }
-        : { kind: 'conflict' } as const
+      if (stored?.offset !== offset || stored.size !== size || stored.digest !== digest) return { kind: 'conflict' } as const
+      if (upload.completedAt === undefined) {
+        await db.patch('mediaAssets', session.asset._id, { uploadExpiresAt: Date.now() + inactivityMs })
+      }
+      return { kind: 'stored' as const, nextOffset: upload.nextOffset }
     }
     if (upload.completedAt !== undefined || offset !== upload.nextOffset || partNumber !== upload.partsRecorded + 1) {
       return { kind: 'conflict' } as const
     }
-    if (upload.pending) {
-      return upload.pending.digest === digest && upload.pending.offset === offset && upload.pending.size === size && upload.pending.partNumber === partNumber
-        ? { kind: 'accepted' } as const
-        : { kind: 'conflict' } as const
+    const pending = upload.pending
+    if (pending && (pending.digest !== digest || pending.offset !== offset || pending.size !== size || pending.partNumber !== partNumber)) {
+      return { kind: 'conflict' } as const
     }
-    await db.patch('mediaUploads', upload._id, { pending: { offset, size, partNumber, digest } })
+    // Protect the transfer to R2 even if the previous deadline is close.
+    await db.patch('mediaAssets', session.asset._id, { uploadExpiresAt: Date.now() + inactivityMs })
+    if (!pending) await db.patch('mediaUploads', upload._id, { pending: { offset, size, partNumber, digest } })
     return { kind: 'accepted' } as const
   },
 })
@@ -121,6 +153,7 @@ export const recordPart = internalMutation({
 
     const nextOffset = offset + size
     await db.insert('mediaParts', { uploadId, ...pending, etag })
+    await db.patch('mediaAssets', session.asset._id, { uploadExpiresAt: Date.now() + inactivityMs })
     await db.patch('mediaUploads', upload._id, { nextOffset, partsRecorded: partNumber, pending: undefined })
     return nextOffset
   },
@@ -167,6 +200,8 @@ export const finishUpload = internalMutation({
     if (!asset || asset.state !== 'awaiting_upload' || asset.deletedAt !== null) return null
 
     const now = Date.now()
+    if (asset.uploadExpiresAt !== undefined && asset.uploadExpiresAt <= now) return null
+    await ctx.db.patch('mediaAssets', asset._id, { uploadExpiresAt: undefined })
     await ctx.db.patch('mediaUploads', upload._id, { generation, completedAt: now })
     await finishSourceReservation(ctx.db, asset, upload.sizeBytes)
     if (size !== upload.sizeBytes) {
