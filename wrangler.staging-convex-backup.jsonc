@@ -1,0 +1,13 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "hlx-staging-convex-backup",
+  "account_id": "c23c4b0675fa2c6e7530e74e31bc17c5",
+  "compatibility_date": "2026-12-12",
+  "main": "./infra/staging-convex-backup.ts",
+  "workers_dev": false,
+  "preview_urls": false,
+  "triggers": { "crons": ["15 19 * * *"] },
+  "observability": { "enabled": true },
+  "r2_buckets": [{ "binding": "BACKUPS", "bucket_name": "hlx-staging-convex-backups" }],
+  "vars": { "HLX_BACKUP_AGE_RECIPIENT": "age1g5sdqsvt8y8xtr94xcg02g7ayhue79xrys2fpahp3hlt7z4jdekq9h2wmv" }
+}
