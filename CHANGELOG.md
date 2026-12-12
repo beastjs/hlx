@@ -4,6 +4,9 @@ All notable changes to `hlx` will be recorded here.
 
 ## [Unreleased]
 
+- Redesign the HLX dashboard with responsive navigation, light and dark themes, video status counts, usage meters, and search by ID or status on the current page.
+- Add dedicated project alert, invite, and API key screens for owners. Keep local upload previews available until the tab reloads.
+
 ## [0.1.0-beta.1] - 2026-12-12
 
 - Ship the invite-only staging pilot for video on demand. UpChunk handles resumable MP4 uploads, FFmpeg generates HLS, and Video.js plays private previews and public embeds.

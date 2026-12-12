@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'octane'
 import { isFirebaseConfigured } from './lib/firebase'
 import { signInWithGoogle, signOutUser, useFirebaseUser } from './lib/firebase/auth'
-import { dashboardConfigured, loadWorkspace } from './lib/pilot-client'
+import { dashboardConfigured, loadWorkspace, projectClient } from './lib/pilot-client'
+import { preferredTheme } from './lib/dashboard'
 import PilotProject from './PilotProject.btsx'
 
 module
@@ -32,30 +33,50 @@ setup
   const projects = useMemo(() => workspace?.uid === user?.uid ? workspace?.data.projects ?? [] : [], [workspace, user?.uid]);
   const project = useMemo(() => projectId ? projects.find(item => item.projectId === projectId) : projects[0], [projects, projectId]);
 
-main.page.dashboard
-  header.dashboard-header
-    h1.title HLX video library
-    if user
-      button(type="button" onClick={() => signOutUser().catch(report)}) Sign out
-  if !dashboardConfigured || !isFirebaseConfigured
-    p(role="status") The dashboard needs its Firebase, Convex, and media API configuration.
-  if dashboardConfigured && isFirebaseConfigured && isLoading
-    p(role="status") Checking sign-in…
-  if dashboardConfigured && isFirebaseConfigured && !isLoading && !user
-    button(type="button" onClick={() => signInWithGoogle().catch(report)}) Sign in with Google
-  if user && workspace?.uid === user.uid
-    if projects.length > 0
-      div
-        nav.project-nav(aria-label="Projects")
-          each item in projects key item.projectId
-            a(href={'/projects/' + item.projectId} aria-current={project?.projectId === item.projectId ? 'page' : undefined}) #{item.name}
-        if project
-          PilotProject(project={project} user={user} key={user.uid + '/' + project.projectId})
-        else
-          p The selected project is unavailable.
-    else
-      p Your account has no project memberships.
-  if user && dashboardConfigured && !workspace && !error
-    p(role="status") Loading projects…
-  if error
-    p.error(role="alert") #{error}
+  const library = useMemo(() => user && project ? {
+    workspace: { user, project, projects },
+    client: projectClient(user, project.projectId),
+  } : null, [user, project, projects]);
+  const [busy, setBusy] = useState(false);
+
+  async function signIn() {
+    setBusy(true);
+    setError('');
+    try { await signInWithGoogle(); }
+    catch (reason) { report(reason); }
+    finally { setBusy(false); }
+  }
+
+if library
+  PilotProject(library={library} key={library.workspace.user.uid + '/' + library.workspace.project.projectId})
+else
+  main.access(data-theme={preferredTheme()})
+    div
+      p.eyebrow HLX · Video library
+      if !dashboardConfigured || !isFirebaseConfigured
+        fragment
+          h1 Dashboard unavailable
+          p Check the Firebase, Convex, and media API configuration.
+      elseif !user && isLoading
+        h1(role="status") Checking sign-in…
+      elseif !user
+        fragment
+          h1 Sign in
+          p Use the Google account invited to your project.
+          button.primary(type="button" disabled={busy} onClick={signIn}) #{busy ? 'Signing in…' : 'Sign in with Google'}
+      elseif workspace
+        fragment
+          h1 #{projects.length ? 'Project unavailable' : 'No projects yet'}
+          if projects.length
+            each item in projects key item.projectId
+              a.secondary(href={'/projects/' + item.projectId}) #{item.name}
+          else
+            p Ask a project owner to invite you.
+      elseif error
+        h1 Could not open your workspace
+      else
+        h1(role="status") Loading projects…
+      if error
+        p.error(role="alert") #{error}
+      if user
+        button.secondary(type="button" onClick={() => signOutUser().catch(report)}) Sign out

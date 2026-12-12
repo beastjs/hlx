@@ -21,8 +21,10 @@ The pilot uses Firebase Auth, Convex, private R2 buckets, and a Linux runner for
 The pilot dashboard and public player deploy as Cloudflare Workers Static Assets.
 [P07 frontend and deployment](docs/p07-deployment.md)
 
-The upload page is in `src/App.btsx`. The Beast bundler adapter compiles it
-into TSRX and Octane produces the browser module.
+The signed-in dashboard starts in `src/PilotDashboard.btsx`. It shares the
+video library in `src/PilotProject.btsx` with the local upload spike in
+`src/App.btsx`. Without `PUBLIC_HLX_MEDIA_ORIGIN`, the development server
+also serves the spike at `/`. Its video list resets on reload.
 
 The starter pins the tested `octane@0.33.0` toolchain. Run the complete local
 verification before shipping:

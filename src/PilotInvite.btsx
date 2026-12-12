@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'octane'
+import { preferredTheme } from './lib/dashboard'
 import { isFirebaseConfigured } from './lib/firebase'
 import { signInWithGoogle, signOutUser, useFirebaseUser } from './lib/firebase/auth'
 import { acceptProjectInvite, inviteError } from './lib/pilot-client'
@@ -38,23 +39,25 @@ setup
     } finally { setBusy(false); }
   }
 
-main.page.dashboard
-  h1.title Project invite
-  if !validLink
-    p Open the full invite link from the project owner.
-  elseif !isFirebaseConfigured
-    p Sign-in is unavailable.
-  elseif isLoading
-    p(role="status") Checking sign-in…
-  elseif user
-    div.invite-actions
-      if user.email
-        p Signed in as #{user.email}
-      button(type="button" disabled={busy} onClick={respond}) Accept invite
-      button(type="button" disabled={busy} onClick={() => changeSignIn(true)}) Use another account
-  else
-    div.invite-actions
-      p Sign in with the email address that received the invite.
-      button(type="button" disabled={busy} onClick={() => changeSignIn(false)}) Sign in with Google
-  if error
-    p.error(role="alert") #{error}
+main.access(data-theme={preferredTheme()})
+  div
+    p.eyebrow HLX · Video library
+    h1 Project invite
+    if !validLink
+      p Open the full invite link from the project owner.
+    elseif !isFirebaseConfigured
+      p Sign-in is unavailable.
+    elseif isLoading
+      p(role="status") Checking sign-in…
+    elseif user
+      div
+        if user.email
+          p Signed in as #{user.email}
+        button.primary(type="button" disabled={busy} onClick={respond}) Accept invite
+        button.secondary(type="button" disabled={busy} onClick={() => changeSignIn(true)}) Use another account
+    else
+      div
+        p Sign in with the email address that received the invite.
+        button.primary(type="button" disabled={busy} onClick={() => changeSignIn(false)}) Sign in with Google
+    if error
+      p.error(role="alert") #{error}

@@ -1,0 +1,56 @@
+import { useState } from 'octane'
+import type { projectClient } from './lib/pilot-client'
+
+props { client }: { client: ReturnType<typeof projectClient> }
+
+setup
+  const [issuedKey, setIssuedKey] = useState<{ id: string; token: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState('');
+  const [error, setError] = useState('');
+
+  async function changeKey(id?: string) {
+    setBusy(true);
+    setError('');
+    setStatus('');
+    try {
+      if (id === undefined) {
+        setIssuedKey(await client.createKey());
+      } else {
+        await client.revokeKey(id);
+        if (issuedKey?.id === id) setIssuedKey(null);
+        setStatus('API key revoked.');
+      }
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Could not update API keys.');
+    } finally { setBusy(false); }
+  }
+
+  function revokeKey(event: Event) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget as HTMLFormElement);
+    const id = String(data.get('keyId') || '').trim();
+    if (id) void changeKey(id);
+  }
+
+section.tools
+  h2.eyebrow Project credentials
+  button.primary(type="button" disabled={busy} onClick={() => changeKey()}) Create key
+  if issuedKey
+    div.credentials
+      p Save the key now and keep its ID for revocation.
+      dl
+        dt.eyebrow Key ID
+        dd
+          code #{issuedKey.id}
+        dt.eyebrow Token
+        dd
+          code #{issuedKey.token}
+  form(onSubmit={revokeKey})
+    label(for="key-id") Key ID
+    input#key-id(name="keyId" type="text" required)
+    button.secondary(type="submit" disabled={busy}) Revoke key
+  if status
+    p(role="status") #{status}
+  if error
+    p.error(role="alert") #{error}

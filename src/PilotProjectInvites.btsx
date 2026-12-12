@@ -63,26 +63,26 @@ setup
     } finally { setBusy(false); }
   }
 
-section.keys-panel
-  h3 Project invites
+section.tools
+  h2.eyebrow Project invites
   form(onSubmit={create})
     label(for="invite-email") Invite by email
     input#invite-email(name="email" type="email" required maxlength="254")
-    button(type="submit" disabled={busy}) Create invite
+    button.primary(type="submit" disabled={busy}) Create invite
   if shareLink
     div.invite-actions
       label(for="invite-link") Invite link
       input#invite-link(type="text" value={shareLink} readonly)
-      button(type="button" onClick={copy}) Copy invite link
+      button.secondary(type="button" onClick={copy}) Copy invite link
   if status
     p(role="status") #{status}
   if error
     p.error(role="alert") #{error}
   if invites.length > 0
-    ul.asset-list
+    ul.data-list
       each invite in invites key invite.inviteId
-        li.asset-card
+        li.data-row
           div
             p #{invite.email}
-            p Expires #{new Date(invite.expiresAt).toLocaleDateString()}
-          button(type="button" disabled={busy} onClick={() => revoke(invite.inviteId)}) Revoke invite
+            p.note Expires #{new Date(invite.expiresAt).toLocaleDateString()}
+          button.text-link(type="button" disabled={busy} onClick={() => revoke(invite.inviteId)}) Revoke invite

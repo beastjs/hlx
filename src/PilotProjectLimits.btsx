@@ -36,13 +36,22 @@ setup
     return () => { active.abort(); clearInterval(timer); };
   }, [projectId, user.uid, version]);
 
-section(aria-labelledby="project-limits")
-  h3#project-limits Project limits
+section(aria-label="Project limits")
   if unavailable
-    p Could not refresh project usage.
+    p.error Could not refresh project usage.
   elseif limits
-    div
-      p #{limits.usedUploads} of #{limits.uploadLimit} upload starts this hour. Resets at #{new Date(limits.resetAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })}.
-      p #{storageSize(limits.storageUsedBytes)} of #{storageSize(limits.storageLimitBytes)} storage used or reserved.
+    div.usage
+      div
+        header.section-heading
+          h2.eyebrow Storage
+          span.note #{storageSize(limits.storageUsedBytes)} of #{storageSize(limits.storageLimitBytes)}
+        progress(value={limits.storageUsedBytes} max={limits.storageLimitBytes} aria-label="Storage used or reserved")
+        p.note Used or reserved
+      div
+        header.section-heading
+          h2.eyebrow Hourly uploads
+          span.note #{limits.usedUploads} of #{limits.uploadLimit}
+        progress(value={limits.usedUploads} max={limits.uploadLimit} aria-label="Upload starts this hour")
+        p.note Resets at #{new Date(limits.resetAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })}
   else
-    p Loading project usage…
+    p.note Loading project usage…

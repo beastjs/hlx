@@ -1,50 +1,35 @@
-import { useState } from 'octane'
-import '@videojs/html/video/player'
-import '@videojs/html/video/skin'
-import '@videojs/html/media/hls-video'
+import { useMemo } from 'octane'
 import { uploadVideo } from './spike-client'
-import type { ReadyAsset } from './spike-contract'
+import type { Asset, Playback } from './lib/pilot-client'
+import type { Library } from './lib/dashboard'
+import PilotProject from './PilotProject.btsx'
 
-setup
-  const [asset, setAsset] = useState<ReadyAsset | null>(null);
-  const [status, setStatus] = useState('');
-  const [progress, setProgress] = useState(0);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-
-  async function selectVideo(event: Event) {
-    const input = event.currentTarget as HTMLInputElement;
-    const file = input.files?.[0];
-    if (!file) return;
-
-    input.value = '';
-    setBusy(true);
-    setAsset(null);
-    setError('');
-    setProgress(0);
-    setStatus('Preparing upload…');
-    try {
-      setAsset(await uploadVideo(file, { onProgress: setProgress, onStatus: setStatus }));
-      setStatus('Ready to play');
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'The video could not be processed.');
-      setStatus('');
-    } finally {
-      setBusy(false);
-    }
+module
+  // The local spike only exposes the result of each upload, not a project listing.
+  function localLibrary(): Library {
+    const videos = new Map<string, { asset: Asset; source: Playback }>();
+    return {
+      client: {
+        async upload(file, callbacks) {
+          const createdAt = new Date().toISOString();
+          const source = await uploadVideo(file, callbacks);
+          const asset = { id: source.id, createdAt, state: source.state, playbackId: null, embedUrl: null, failureReason: null };
+          videos.set(source.id, { asset, source });
+          return source.id;
+        },
+        async list() {
+          return { data: Array.from(videos.values(), video => video.asset).reverse(), nextCursor: null };
+        },
+        async preview(id) {
+          const video = videos.get(id);
+          if (!video) throw new Error('This video is unavailable.');
+          return video.source;
+        },
+      },
+    };
   }
 
-main.page
-  h1.title HLX video upload
-  div.upload
-    label(for="video-file") Upload an MP4
-    input#video-file(type="file" accept="video/mp4,.mp4" disabled={busy} onChange={selectVideo})
-    if busy
-      progress(max="100" value={progress} aria-label="Upload progress")
-    p.status(role="status") #{status}
-    if error
-      p.error(role="alert") #{error}
-  if asset
-    video-player
-      video-skin
-        hls-video(src={asset.manifestUrl} poster={asset.posterUrl} playsinline preload="metadata")
+setup
+  const library = useMemo(localLibrary, []);
+
+PilotProject(library={library})

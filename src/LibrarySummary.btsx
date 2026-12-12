@@ -1,0 +1,45 @@
+import type { Asset } from './lib/pilot-client'
+import { maxDurationSeconds, maxUploadBytes } from './spike-contract'
+
+props { assets, local, paginated, loading }: { assets: Asset[]; local: boolean; paginated: boolean; loading: boolean }
+
+setup
+  const ready = assets.filter(asset => asset.state === 'ready').length;
+  const published = assets.filter(asset => asset.embedUrl).length;
+  const failed = assets.filter(asset => asset.state === 'failed').length;
+  const encoding = assets.filter(asset => asset.state === 'processing').length;
+  const pending = assets.length - ready - failed;
+
+dl.stats(aria-label={paginated ? 'Video counts on this page' : 'Library summary'})
+  div
+    dt.eyebrow Videos
+    dd.value #{loading ? '—' : assets.length}
+    dd.note #{local ? 'This session' : paginated ? 'On this page' : 'In this project'}
+  if local
+    fragment
+      div
+        dt.eyebrow File size
+        dd.value #{maxUploadBytes / 1_000_000_000} GB
+        dd.note Maximum per upload
+      div
+        dt.eyebrow Duration
+        dd.value #{maxDurationSeconds / 60} min
+        dd.note Maximum per video
+      div
+        dt.eyebrow Format
+        dd.value MP4
+        dd.note Source video
+  else
+    fragment
+      div
+        dt.eyebrow Ready
+        dd.value #{loading ? '—' : ready}
+        dd.note #{loading ? 'Loading…' : published + ' published'}
+      div
+        dt.eyebrow In progress
+        dd.value #{loading ? '—' : pending}
+        dd.note #{loading ? 'Loading…' : encoding + ' encoding'}
+      div
+        dt.eyebrow Failed
+        dd.value(className={failed ? 'error' : ''}) #{loading ? '—' : failed}
+        dd.note #{loading ? 'Loading…' : failed ? 'Needs attention' : 'No failures'}

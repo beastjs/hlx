@@ -1,0 +1,137 @@
+import { useEffect, useRef, useState, type OctaneNode } from 'octane'
+import { Icon } from './lib/icons'
+import { signOutUser } from './lib/firebase/auth'
+import { preferredTheme, type Screen, type Workspace } from './lib/dashboard'
+
+module
+  type Navigation = { alertCount?: number | 'error'; workspace?: Workspace; screen: Screen; navigate: (screen: Screen) => void }
+  interface SidebarProps extends Navigation {
+    compact: boolean; toggle: VoidFunction; dark: boolean; toggleTheme: VoidFunction; mobile?: boolean
+  }
+  interface Props extends Navigation {
+    query: string
+    search: (text: string) => void
+    children?: OctaneNode
+  }
+  const libraryScreens: Screen[] = ['Overview', 'Videos']
+  const projectScreens: Screen[] = ['Alerts', 'Invites', 'API keys']
+
+component Sidebar
+  props { alertCount, workspace, screen, navigate, compact, toggle, dark, toggleTheme, mobile }: SidebarProps
+  setup
+    const name = workspace?.project.name ?? 'Local workspace';
+    const groups = [{ title: 'Library', items: libraryScreens }];
+    if (workspace?.project.role === 'owner') groups.push({ title: 'Project', items: projectScreens });
+
+  aside.sidebar(data-compact={compact})
+    div.rail-header
+      button.icon-button(type="button" aria-label={mobile ? 'Close navigation' : compact ? 'Expand sidebar' : 'Collapse sidebar'} onClick={toggle})
+        if mobile
+          Icon(name="close" size={18})
+        else
+          svg(viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth={1.4})
+            rect(x="2" y="3" width="12" height="10" rx="1.5")
+            path(d="M6 3v10")
+    div.rail-body
+      div.project-switch(title={name})
+        div.min-w-0
+          div.truncate.font-medium #{compact ? name.charAt(0).toUpperCase() : name}
+          if !compact
+            div.eyebrow #{workspace?.project.role ?? 'Development'}
+        if workspace && workspace.projects.length > 1
+          fragment
+            if !compact
+              svg(viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth={1.5} aria-hidden="true")
+                path(d="M5 6.5 8 3.5l3 3M5 9.5l3 3 3-3" strokeLinecap="round" strokeLinejoin="round")
+            select(aria-label="Switch project" value={workspace.project.projectId} onChange={(event: Event) => location.assign('/projects/' + (event.target as HTMLSelectElement).value)})
+              each item in workspace.projects key item.projectId
+                option(value={item.projectId}) #{item.name} · #{item.role}
+      nav(aria-label="Dashboard")
+        each group in groups key group.title
+          section
+            if !compact
+              h2.eyebrow #{group.title}
+            each item in group.items key item
+              button.nav-item(type="button" title={item} aria-label={item} aria-current={screen === item ? 'page' : undefined} onClick={() => navigate(item)}) #{compact ? item === 'API keys' ? 'K' : item[0] : item}
+      if !compact && !workspace
+        div.rail-note
+          h2.eyebrow Local session
+          p Videos stay in this list until you reload the page.
+      if !compact && workspace?.project.role === 'owner'
+        div.rail-note
+          h2.eyebrow Needs attention
+          if alertCount === undefined
+            p Checking alerts…
+          elseif alertCount === 0
+            p No active alerts.
+          else
+            button.text-link.error(type="button" onClick={() => navigate('Alerts')}) #{alertCount === 'error' ? 'Alerts unavailable' : alertCount + (alertCount === 1 ? ' active alert' : ' active alerts')}
+    div.rail-footer
+      button.icon-button(type="button" onClick={toggleTheme} aria-label="Dark theme" aria-pressed={dark} title={dark ? 'Switch to light theme' : 'Switch to dark theme'})
+        Icon(name="theme" size={18})
+
+props { alertCount, workspace, screen, navigate, query, search, children }: Props
+
+setup
+  const [compact, setCompact] = useState(false);
+  const [theme, setTheme] = useState(preferredTheme);
+  const [error, setError] = useState('');
+  const drawer = useRef<HTMLDialogElement | null>(null);
+  const input = useRef<HTMLInputElement | null>(null);
+  const content = useRef<HTMLElement | null>(null);
+  const account = workspace?.user.email || workspace?.user.displayName || 'Account';
+
+  function toggleTheme() {
+    const next = theme === 'dark' ? 'light' : 'dark';
+    setTheme(next);
+    try { localStorage.setItem('hlx-theme', next); } catch { /* Keep the in-memory choice. */ }
+  }
+  function openScreen(target: Screen) {
+    drawer.current?.close();
+    navigate(target);
+    content.current?.focus();
+  }
+  useEffect(() => { content.current?.scrollTo(0, 0); }, [screen]);
+  useEffect(() => {
+    function shortcut(event: KeyboardEvent) {
+      if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey || drawer.current?.open) return;
+      if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable], dialog')) return;
+      event.preventDefault();
+      input.current?.focus();
+    }
+    window.addEventListener('keydown', shortcut);
+    return () => window.removeEventListener('keydown', shortcut);
+  }, []);
+
+div.console(data-theme={theme})
+  a.skip-link(href="#main-content") Skip to main content
+  div.desktop-rail
+    Sidebar(alertCount={alertCount} workspace={workspace} screen={screen} navigate={openScreen} compact={compact} toggle={() => setCompact(!compact)} dark={theme === 'dark'} toggleTheme={toggleTheme})
+  dialog.drawer(ref={drawer} aria-label="Navigation" onClick={(event: MouseEvent) => { if (event.target === drawer.current) drawer.current?.close(); }})
+    Sidebar(alertCount={alertCount} workspace={workspace} screen={screen} navigate={openScreen} compact={false} mobile={true} toggle={() => drawer.current?.close()} dark={theme === 'dark'} toggleTheme={toggleTheme})
+  div.workspace
+    header.topbar
+      nav(aria-label="Breadcrumb")
+        button(type="button" onClick={() => openScreen('Overview')}) HLX
+        span(aria-hidden="true") /
+        strong(aria-current="page") #{screen}
+      input.video-search(ref={input} type="search" aria-label="Search videos on this page by ID or status" title="Search this page by video ID or status" placeholder="Search  /" value={query} onInput={(event: Event) => search((event.target as HTMLInputElement).value)} onKeyDown={(event: KeyboardEvent) => { if (event.key === 'Escape') search(''); }})
+      if workspace?.project.role === 'owner'
+        button.icon-button.bell(type="button" aria-label={alertCount ? 'Project alerts, needs attention' : 'Project alerts'} title="Project alerts" data-active={Boolean(alertCount)} onClick={() => openScreen('Alerts')})
+          svg(viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth={1.4})
+            path(d="M4 11V7a4 4 0 1 1 8 0v4l1 1.5H3L4 11ZM6.5 14a1.5 1.5 0 0 0 3 0" strokeLinejoin="round")
+      if workspace
+        fragment
+          button.account(type="button" popovertarget="account-panel" aria-label={'Account ' + account})
+            span.avatar #{account.charAt(0).toUpperCase()}
+            span.account-name.truncate #{account}
+          div#account-panel(popover="auto")
+            p.eyebrow Signed in
+            p #{account}
+            button.nav-item(type="button" onClick={() => signOutUser().catch(() => setError('Could not sign out. Try again.'))}) Sign out
+            if error
+              p.error(role="alert") #{error}
+      button.icon-button.mobile-menu(type="button" onClick={() => drawer.current?.showModal()} aria-label="Open navigation")
+        Icon(name="menu")
+    main#main-content(ref={content} tabIndex={-1})
+      | #{children}
