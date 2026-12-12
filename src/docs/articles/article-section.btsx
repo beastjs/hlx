@@ -1,0 +1,52 @@
+import type { DocSection } from '../lib/docs';
+import Codeblocks from "../components/codeblocks.btsx";
+module
+  type Props = {
+    section: DocSection
+  };
+component InlineText
+  props { text }: { text: string }
+  each part, index in text.split(/(`[^`]+`)/g).filter(Boolean) key `${index}-${part}`
+    if part.startsWith("`") && part.endsWith("`")
+      code #{part.slice(1, -1)}
+    else
+      span #{part}
+component TableContainer
+  props { table }: { table: NonNullable<DocSection["table"]> }
+  .table-wrap
+    table
+      thead
+        tr
+          each header in table.headers key header
+            th #{header}
+      tbody
+        each row in table.rows key row[0]
+          tr
+            each cell, index in row key index
+              td
+                InlineText(text={cell})
+
+props {section}: Props
+section.article-section(id={section.id})
+  h2
+    a(href={`#${section.id}`}) #{section.title}
+  each paragraph in section.paragraphs ?? [] key paragraph
+    p
+      InlineText(text={paragraph})
+  if section.link
+    p
+      a.doc-link(href={section.link.href} download={section.link.download}) #{section.link.label}
+  if section.list
+    ul.article-list
+      each item in section.list key item
+        li
+          InlineText(text={item})
+  if section.code
+    Codeblocks({...section.code})
+  if section.table
+    TableContainer(table={section.table})
+  if section.note
+    aside(className={`article-note ${section.note.tone === "warning" ? "warning" : "info"}`})
+      strong #{section.note.title}
+      p
+        InlineText(text={section.note.body})

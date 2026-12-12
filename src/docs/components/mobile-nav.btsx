@@ -1,0 +1,52 @@
+import Link from "./link.btsx";
+import { navigation } from "../lib/navigation";
+import { Icon } from "@/lib/icons";
+import Brand from "./brand.btsx";
+import { useRef } from "octane";
+module
+  interface MobileNavContentProps {
+    close: () => void
+  }
+
+component MobileNavContent
+  props { close }: MobileNavContentProps
+  nav.mobile-nav-content(aria-label="Mobile documentation")
+    each section in navigation key section.label
+      section.mobile-nav-section
+        p #{section.label}
+        ul
+          each item in section.items key item.href
+            li
+              Link(to={item.href} onClick={close}) #{item.label}
+
+component MobileNavRoot
+  setup
+    const dialogRef = useRef<HTMLDialogElement | null>(null);
+
+    function close() {
+      dialogRef.current?.close();
+    }
+  fragment
+    button(
+      ~ className="icon-button mobile-menu-button"
+      ~ type="button"
+      ~ aria-label="Open navigation"
+      ~ onClick={() => dialogRef.current?.showModal()}
+      ~ )
+      Icon(name='menu' size={19})
+    dialog.mobile-nav-dialog(
+      ~ ref={dialogRef}
+      ~ aria-label="Documentation navigation"
+      ~ onClick={(event: MouseEvent) => {
+      ~ if (event.currentTarget === event.target)
+      ~ close();
+      ~ }}
+      ~ )
+      .mobile-nav-panel
+        .mobile-nav-header
+          Brand(close={close})
+          button.icon-button(type="button" aria-label="Close navigation" onClick={close})
+            Icon(name='close' size={18})
+        MobileNavContent(close={close})
+
+MobileNavRoot

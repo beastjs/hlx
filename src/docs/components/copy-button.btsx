@@ -1,0 +1,27 @@
+import { useEffect, useState } from 'octane'
+
+props { value }: { value: string }
+
+setup
+  const [status, setStatus] = useState('');
+  useEffect(() => {
+    if (!status) return;
+    const timer = window.setTimeout(() => setStatus(''), 1800);
+    return () => clearTimeout(timer);
+  }, [status]);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(value);
+      setStatus('Copied');
+    } catch {
+      setStatus('Copy manually');
+    }
+  }
+
+button.copy-button(type="button" onClick={copy} aria-label={status || 'Copy code'} title={status || 'Copy code'})
+  if status
+    span.text-xs.px-2(role="status") #{status}
+  else
+    svg(width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 16 16" aria-hidden="true")
+      rect(x="5" y="5" width="9" height="9" rx="1.6")
+      path(d="M3 11H2.5A1.5 1.5 0 0 1 1 9.5v-7A1.5 1.5 0 0 1 2.5 1h7A1.5 1.5 0 0 1 11 2.5V3")

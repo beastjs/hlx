@@ -22,3 +22,4 @@ jobs:
       - run: bun run check
       - run: bun run test:convex
       - run: bun run test:media
+      - run: bun run test:docs

@@ -1,0 +1,68 @@
+import { useEffect } from 'octane'
+import { usePathname } from './lib/router'
+import { navigation } from './lib/navigation'
+import { pages } from './lib/docs'
+import Brand from './components/brand.btsx'
+import Link from './components/link.btsx'
+import Search from './components/search.btsx'
+import MobileNav from './components/mobile-nav.btsx'
+import ThemeToggle from './components/theme-toggle.btsx'
+import Home from './Home.btsx'
+import Article from './articles/article.btsx'
+
+setup
+  const path = usePathname();
+  const index = pages.findIndex(item => path === '/docs/' + item.slug);
+  const page = pages[index];
+  useEffect(() => {
+    document.title = path === '/docs' ? 'HLX Developer Docs' : (page?.title || 'Page not found') + ' — HLX Docs';
+    document.querySelector('meta[name="description"]')?.setAttribute('content', page?.description || 'Upload videos, verify webhooks and embed adaptive playback using the HLX API.');
+    if (location.hash) requestAnimationFrame(() => document.getElementById(location.hash.slice(1))?.scrollIntoView());
+  }, [path]);
+
+fragment
+  a.docs-skip(href="#main-content") Skip to content
+  header.site-header
+    .site-header-inner
+      .site-header-left
+        Brand
+        nav.header-nav(aria-label="Primary navigation")
+          Link(to="/docs" className={path === '/docs' ? 'active' : ''}) Docs
+          each group in navigation.slice(1) key group.label
+            Link(to={group.items[0]!.href} className={page?.group === group.label ? 'active' : ''}) #{group.label}
+      .site-header-actions
+        Search
+        a.icon-button(href="/" title="Open dashboard" aria-label="Open dashboard")
+          svg(width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true")
+            rect(x="1" y="1" width="14" height="14" rx="2")
+            path(d="M6 1v14m0-8h9")
+        ThemeToggle
+        MobileNav
+  div(className={path === '/docs' ? 'site-frame' : 'site-frame docs-frame'})
+    .sidebar-column
+      aside.sidebar
+        nav.sidebar-nav(aria-label="Documentation")
+          each group in navigation key group.label
+            section.sidebar-section
+              p.sidebar-label #{group.label}
+              ul
+                each item in group.items key item.href
+                  li
+                    Link(to={item.href} className={path === item.href ? 'sidebar-link active' : 'sidebar-link'} aria-current={path === item.href ? 'page' : undefined}) #{item.label}
+        a.sidebar-status(href="/")
+          span.status-dot(aria-hidden="true") ▶
+          span
+            strong HLX dashboard ↗
+            small Staging · Beta
+    if path === '/docs'
+      Home
+    elseif page
+      Article(page={page} index={index} key={path})
+    else
+      main#main-content.docs-main
+        article.article-header
+          h1 Page not found
+          Link(to="/docs" className="doc-link") Back to HLX docs
+  footer.footer-bottom
+    span HLX · Developer documentation
+    a(href="/") Open dashboard ↗

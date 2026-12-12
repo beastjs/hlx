@@ -1,5 +1,7 @@
 # hlx
 
+[Developer docs](https://hlx.phtn458.workers.dev/docs) · [Quick start](https://hlx.phtn458.workers.dev/docs/get-started) · [Operator setup](docs/pilot-quickstart.md)
+
 A [Beast](https://www.npmjs.com/package/beast-tsrx) project powered by
 [TSRX](https://tsrx.dev/) and [Octane](https://octanejs.dev/).
 
@@ -26,11 +28,27 @@ video library in `src/PilotProject.btsx` with the local upload spike in
 `src/App.btsx`. Without `PUBLIC_HLX_MEDIA_ORIGIN`, the development server
 also serves the spike at `/`. Its video list resets on reload.
 
-The starter pins the tested `octane@0.33.0` toolchain. Run the complete local
-verification before shipping:
+## Developer documentation
+
+Open [the local docs](http://127.0.0.1:3000/docs) with `bun run dev`. The public
+docs use a separate Beast/Octane entry point in [src/docs](src/docs), adapted
+from the [Beast developer docs](https://beast-docs-adv.beastjs.workers.dev/).
+The dashboard and documentation share the HLX build and static hosting.
+
+Edit [the article list](src/docs/lib/docs.ts) to update navigation, search and
+previous/next links. The code samples import the downloadable files from
+[public/examples](public/examples) as raw text. Run the example tests after
+changing either file. Keep credentials and local SQLite files outside the public directory.
+
+## Local verification
+
+The starter pins the tested `octane@0.33.0` toolchain. Run the checks before shipping.
 
 ```bash
 bun run check
+bun run test:convex
+bun run test:media
+bun run test:docs
 ```
 
 Use `scope` when setup belongs to an exact child position instead of the whole

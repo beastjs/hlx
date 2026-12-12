@@ -1,0 +1,56 @@
+import type { HLJSApi } from "highlight.js";
+import { useEffect, useState } from "octane";
+import CopyButton from "./copy-button.btsx";
+module
+  type CodeBlockProps = {
+    ~ code: string;
+    ~ filename?: string;
+    ~ language?: string;
+    ~ className?: string;
+    ~ };
+
+  let hljsPromise: Promise<HLJSApi> | undefined;
+  function loadHighlighter() {
+    hljsPromise ??= import("../lib/highlight").then(module => module.default);
+    return hljsPromise;
+  }
+component CodeBlockRoot
+  props { code, filename, language, className = "" }: CodeBlockProps
+  setup
+    const [highlighted, setHighlighted] = useState<string | null>(null);
+
+    useEffect(() => {
+      let active = true;
+      setHighlighted(null);
+      loadHighlighter().then((hljs) => {
+        if (active)
+          setHighlighted(language && hljs.getLanguage(language) ? hljs.highlight(code, { language }).value : null);
+      }).catch(() => { /* Plain code remains available. */ });
+      return () => {
+        active = false;
+      };
+    }, [code, language]);
+
+    const lines = highlighted ? highlighted.split("\n") : null;
+  div(suppressHydrationWarning className={`code-block ${className}`.trim()})
+    .code-block-header
+      span.code-file #{filename ?? "Code"}
+      span.code-header-actions
+        if language
+          span.code-language #{language}
+        CopyButton(value={code})
+    pre
+      code(suppressHydrationWarning)
+        if lines
+          each line, index in lines key index
+            span.code-line(suppressHydrationWarning)
+              span.line-number(aria-hidden="true") #{index + 1}
+              span(className="line-content hljs" dangerouslySetInnerHTML={{ __html: line || " " }})
+        else
+          each line, index in code.split("\n") key `${index}-${line}`
+            span.code-line
+              span.line-number(aria-hidden="true") #{index + 1}
+              span.line-content #{line || " "}
+
+props {...props}: CodeBlockProps
+CodeBlockRoot({...props})

@@ -92,6 +92,7 @@ else
         h1 Could not open your workspace
       else
         h1(role="status") Loading projects…
+      a.secondary(href="/docs") Developer docs
       if error
         p.error(role="alert") #{error}
       if user

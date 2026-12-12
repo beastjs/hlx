@@ -1,0 +1,71 @@
+import { Icon } from '@/lib/icons'
+import Link from './components/link.btsx'
+import CornerMarks from './components/corner-marks.btsx'
+import CopyButton from './components/copy-button.btsx'
+import { pages } from './lib/docs'
+
+module
+  const command = 'bun hlx-upload.mjs ./clip.mp4 --publish'
+  const cards = ['uploads', 'assets', 'embeds', 'webhooks', 'errors', 'receiver'].map(slug => pages.find(page => page.slug === slug)!)
+
+main#main-content.landing-main
+  .blueprint-lines(aria-hidden="true")
+  .landing-container
+    section.hero(aria-labelledby="hero-title")
+      .hero-kicker
+        span.pulse-dot
+        span API v1 · Beta
+      h1#hero-title HLX Developer Docs
+      p Upload an MP4 and embed adaptive video in your app.
+      .hero-actions
+        Link(to="/docs/get-started" className="button button-primary")
+          | Get started
+          Icon(name="arrow-right" size={15})
+        Link(to="/docs/api" className="button button-secondary") API reference
+      .hero-meta(aria-label="Video workflow")
+        Link(to="/docs/uploads") MP4
+        i
+        Link(to="/docs/assets" className="meta-processing") Encoding
+        i
+        Link(to="/docs/webhooks" className="meta-webhooks") Webhooks
+        i
+        Link(to="/docs/playback") HLS
+        i
+        Link(to="/docs/embeds" className="meta-embed") Iframe
+    section.section.install-section(aria-labelledby="install-title")
+      .section-heading-row
+        div
+          span.section-kicker Quick start
+          h2#install-title Publish your first video
+      .install-panel
+        CornerMarks
+        .install-copy
+          span.feature-icon
+            svg(width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true")
+              path(d="m2 3 5 5-5 5m6 0h6")
+          div
+            h3 From upload to iframe
+            p
+              a.doc-link(href="/examples/hlx-upload.mjs" download="hlx-upload.mjs") Download the uploader
+              | #{' and set your project key. Run the command with a test MP4 to get a public iframe when the video is ready.'}
+        .command-block
+          span.command-sign(aria-hidden="true") $
+          code #{command}
+          CopyButton(value={command})
+        .install-details
+          span ✓ Bun
+          span ✓ No packages
+          span ✓ MP4 up to 2 GB
+    section.section(aria-labelledby="explore-title")
+      .section-heading
+        span.section-kicker Explore the docs
+        h2#explore-title Integration guides
+      .docs-card-grid
+        CornerMarks
+        each card in cards key card.slug
+          Link(className="docs-card" to={'/docs/' + card.slug})
+            .docs-card-top
+              span.docs-card-kicker #{card.group}
+              Icon(name="arrow-right" className="card-arrow" size={15})
+            h3 #{card.title}
+            p #{card.description}

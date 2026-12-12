@@ -1,5 +1,7 @@
 # HLX pilot quickstart
 
+This guide covers operator setup. For an existing project, start with the [developer quick start](https://hlx.phtn458.workers.dev/docs/get-started) and [webhook receiver example](https://hlx.phtn458.workers.dev/docs/receiver).
+
 The staging dashboard uses `https://hlx.phtn458.workers.dev`. Its media API uses `https://hlx-media-staging.phtn458.workers.dev` and forwards requests to the Linux runner through Cloudflare Tunnel. Firebase handles sign-in, Convex holds project and media state, and R2 holds the original files and HLS output.
 
 ## Configure staging services

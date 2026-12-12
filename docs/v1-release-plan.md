@@ -33,9 +33,7 @@ P01–P08 passed on staging. The first beta went well. Since `v0.1.0-beta.1`, th
 
 **Webhook recovery passed on staging on December 13.** Owners can [inspect and replay failed events](pilot-quickstart.md#replay-a-failed-webhook). A receiver verified the replay after six failed attempts and processed the event only once. Successful delivery cleared the alert. [Staging results](pilot-acceptance.md#webhook-replay-staging-verification)
 
-| Work | Acceptance test |
-| --- | --- |
-| Separate the developer guide from the [operator setup](pilot-quickstart.md). Include a runnable upload and receiver example, error responses, retries, and embed lifecycle. | After project and endpoint provisioning, a new developer can go from a project key to a working external embed using only the guide. |
+**Developer documentation passed on staging on December 13.** The [public quick start](https://hlx.phtn458.workers.dev/docs/get-started) and [receiver](https://hlx.phtn458.workers.dev/docs/receiver) are separate from [operator setup](pilot-quickstart.md). The downloaded examples produced a signed delivery and a working external embed. [Staging results](pilot-acceptance.md#developer-docs-staging-verification)
 
 ## 3. Production rehearsal — start alongside the release candidate
 

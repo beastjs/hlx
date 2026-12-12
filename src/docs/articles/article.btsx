@@ -1,0 +1,48 @@
+import { useEffect, useState } from 'octane'
+import { pages, type DocPage } from '../lib/docs'
+import Link from '../components/link.btsx'
+import ArticleSection from './article-section.btsx'
+import ArticlePagination from './article-pagination.btsx'
+
+props { page, index }: { page: DocPage; index: number }
+
+setup
+  const [visibleIds, setVisibleIds] = useState<string[]>([]);
+  useEffect(() => {
+    const visible = new Set<string>();
+    const observer = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) visible.add(entry.target.id);
+        else visible.delete(entry.target.id);
+      }
+      setVisibleIds([...visible]);
+    }, { rootMargin: '-56px 0px 0px 0px' });
+    for (const section of page.sections) {
+      const element = document.getElementById(section.id);
+      if (element) observer.observe(element);
+    }
+    return () => observer.disconnect();
+  }, [page.slug]);
+
+main#main-content.docs-main
+  article.docs-article
+    .breadcrumbs(aria-label="Breadcrumb")
+      Link(to="/docs") Docs
+      span /
+      span #{page.group}
+    header.article-header
+      span.section-kicker #{page.group}
+      h1 #{page.title}
+      p #{page.description}
+    .article-rule
+    each section in page.sections key section.id
+      ArticleSection(section={section})
+    ArticlePagination(previous={pages[index - 1]} next={pages[index + 1]})
+  aside.article-toc(aria-label="On this page")
+    p Sections
+    nav
+      each section in page.sections key section.id
+        a(href={'#' + section.id} className={visibleIds.includes(section.id) ? 'is-visible' : undefined}) #{section.title}
+    .toc-feedback
+      span Working on an integration?
+      a(href="/") Open dashboard ↗

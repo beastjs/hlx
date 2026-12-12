@@ -1,0 +1,20 @@
+import { Icon } from "@/lib/icons";
+component ThemeToggleRoot
+  setup
+    function toggleTheme() {
+      const root = document.documentElement;
+      const nextTheme = root.dataset.theme === "dark" ? "light" : "dark";
+      root.dataset.theme = nextTheme;
+      try { localStorage.setItem("hlx-theme", nextTheme); } catch { /* Session only. */ }
+    }
+  button(
+    ~ className="icon-button theme-toggle"
+    ~ type="button"
+    ~ onClick={toggleTheme}
+    ~ aria-label="Toggle color theme"
+    ~ title="Toggle color theme"
+    ~ )
+    Icon(name="theme" className="theme-icon theme-icon-dark")
+    Icon(name="theme" className="theme-icon theme-icon-light")
+
+ThemeToggleRoot

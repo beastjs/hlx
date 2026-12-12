@@ -13,6 +13,7 @@
     "typecheck": "tsrx-tsc --noEmit",
     "check": "bun run typecheck && tsc -p convex/tsconfig.json --noEmit && tsc -p infra/tsconfig.json --noEmit && bun run build",
     "test:convex": "vitest run",
+    "test:docs": "bun test ./scripts/docs.test.ts",
     "test:media": "bun test ./media/runtime.test.ts",
     "pilot:smoke": "bun scripts/pilot-smoke.ts",
     "icons:build": "bun scripts/build-icons.ts --svg src/lib/icons/svg --out src/lib/icons/icons.ts",
@@ -22,6 +23,8 @@
   "dependencies": {
     "@aws-sdk/client-s3": "3.1189.0",
     "@cloudflare/containers": "0.3.7",
+    "@fontsource-variable/geist": "^5.3.1",
+    "@fontsource-variable/geist-mono": "^5.3.1",
     "@mux/upchunk": "3.5.0",
     "@octanejs/base-ui": "0.2.3",
     "@octanejs/tanstack-router": "0.3.19",
@@ -34,6 +37,7 @@
     "firebase": "^13.5.0",
     "firebase-admin": "^14.6.0",
     "google-auth-library": "11.4.0",
+    "highlight.js": "11.12.0",
     "octane": "0.33.0",
     "tailwind-merge": "^3.6.0"
   },

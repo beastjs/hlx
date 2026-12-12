@@ -151,6 +151,15 @@ On December 13, 2026, Convex staging dev `wooden-sockeye-108` retained all 56 pr
 - The active alert cleared. **Delivered** persisted after reload and the replay action disappeared. A different project's owner could neither read this history nor retrieve the event through their own project.
 - The temporary receiver was disconnected and the video deleted. Storage usage returned to zero. The dashboard retained the event history and showed no configured endpoint. Type checks, build, 39 Convex tests and 8 media tests passed.
 
+### Developer docs staging verification
+
+On December 13, 2026, the [HLX developer docs](https://hlx.phtn458.workers.dev/docs) shipped with dashboard version `630d34e6-048a-4fe4-a925-d0f5c761a2b8`. The deployed entry script and both example downloads matched the checked build. Convex, the media Worker and the Linux runner were unchanged.
+
+- Chrome 158.0.8127.108 visited all 14 articles without signing in. Sidebar and section links, search by HTTP status, keyboard selection, anchor reload, theme persistence, mobile navigation at 375 pixels, pagination, back navigation, missing pages and the dashboard entry point passed. Copied example code matched the downloads.
+- The downloaded receiver rejected an unsigned POST with 401. The rehearsal project used a temporary key and HTTPS endpoint. The downloaded uploader sent a 13,222,421-byte MP4 in two parts and published asset `b592d3fe-9878-4e00-b08c-13985f66e558`. SQLite contained one matching `asset.ready` event and HLX recorded HTTP 204. Chrome played the generated iframe on an independent local origin.
+- Unpublishing retired the playback lookup with 404. The test video was deleted, the project key revoked and the temporary receiver disconnected. Storage usage returned to zero.
+- Type checks, build, 39 Convex tests, 8 media tests and 2 example tests passed. The example tests cover upload credentials, byte ranges, opt-in publication, signature verification and duplicate events.
+
 ## Release checklist
 
 - [x] From the Wrangler-deployed dashboard, a Firebase user can sign in, see their Convex projects, and reload a protected deep link. A token expired during use is refreshed, and signing out clears the protected view. Another project’s data is inaccessible in Convex and through the media API.

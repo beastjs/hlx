@@ -67,6 +67,7 @@ component Sidebar
           else
             button.text-link.error(type="button" onClick={() => navigate('Alerts')}) #{alertCount === 'error' ? 'Alerts unavailable' : alertCount + (alertCount === 1 ? ' active alert' : ' active alerts')}
     div.rail-footer
+      a.text-link(href="/docs" title="Developer docs" aria-label="Developer docs") #{compact ? "?" : "Developer docs"}
       button.icon-button(type="button" onClick={toggleTheme} aria-label="Dark theme" aria-pressed={dark} title={dark ? 'Switch to light theme' : 'Switch to dark theme'})
         Icon(name="theme" size={18})
 
