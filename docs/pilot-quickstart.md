@@ -89,6 +89,13 @@ HLX_SMOKE_MEDIA_ORIGIN=https://hlx-media-staging.phtn458.workers.dev \
 
 The smoke check repeats a multipart chunk, waits for HLS, verifies project isolation and private playback, then publishes, unpublishes, and republishes the video. It checks that the new link works and polls the old public media URLs for expiry before deleting its test asset. Allow about an extra minute for the cache check. Run the browser and webhook checks separately for staging sign-off. [Pilot acceptance](pilot-acceptance.md)
 
+## Remove a project member
+
+1. Open **Members** as the project owner. Check the person's invited address, role, and join date. For accounts added directly by an operator, use the membership ID to confirm the account with the operator. Owners cannot be removed.
+2. Select **Remove** and confirm the person and project. The member loses signed-in access to that project, including new private preview requests. Their videos, public embeds, and other projects stay intact. Previously issued private URLs can work for up to 35 minutes from issuance.
+3. Review **Invites** for other addresses they may use. Removal revokes pending links for the invited address shown in **Members**. Revoke any additional links manually, including those for operator-added accounts without a recorded address. To restore access, use **Invite member** to issue a fresh link.
+4. [Rotate any project API keys](#rotate-an-api-key) they could use. Removing a member leaves project keys active.
+
 ## Rotate an API key
 
 1. Open **API keys** as the project owner. Find the active key by name or ID. You can rename older keys without changing their tokens.

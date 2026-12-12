@@ -29,9 +29,10 @@ P01–P08 passed on staging. The first beta went well. Since `v0.1.0-beta.1`, th
 
 **API key management passed on staging on December 12.** Owners can [rotate credentials](pilot-quickstart.md#rotate-an-api-key) and revoke a key after a reload without saving its ID. [Staging results](pilot-acceptance.md#api-key-management-staging-verification)
 
+**Member management passed on staging on December 12.** Owners can [review and remove project members](pilot-quickstart.md#remove-a-project-member). Removed members lost dashboard access and new API requests returned 403. A controlled browser clock verified that expired invitations and share links disappear. [Staging results](pilot-acceptance.md#member-management-staging-verification)
+
 | Work | Acceptance test |
 | --- | --- |
-| Give owners a list of current members and a removal action. | Remove a member, then verify subsequent API and dashboard access, owner protection, and cross-project denial. Verify the documented lifetime of previously issued private URLs. |
 | Make webhook failures actionable. Show endpoint status and recent attempts, then allow an owner to replay a failed event. Keep initial endpoint provisioning with the operator for this release. | A receiver fails through the retry limit, recovers, verifies a signed replay with the original event ID and body, and deduplicates it. Successful delivery clears the alert. |
 | Separate the developer guide from the [operator setup](pilot-quickstart.md). Include a runnable upload and receiver example, error responses, retries, and embed lifecycle. | After project and endpoint provisioning, a new developer can go from a project key to a working external embed using only the guide. |
 
@@ -54,5 +55,3 @@ Start with one invited team. Verify their first signed webhook and external play
 At `6a488b1`, `bun run check`, `bun run test:convex` (29 tests), and `bun run test:media` (4 tests) passed. The build emitted an Rspack deprecation warning. Browser, staging smoke, live logs, and traffic checks remain separate.
 
 The Convex code-only checklist scored 95/100 (100 − 5 for one medium query freshness issue, zero high or low findings). Authorization and code review ran locally. Live advisor and insights checks were skipped because this review covered the checkout only.
-
-**Step 2 follow-up** — [projectInvites.list](../convex/projectInvites.ts#L71) filters on the current time and the [dashboard](../src/PilotProjectInvites.btsx) keeps the fetched list in memory. An invite can remain visible after expiry, although redemption checks expiry again. Refresh the list at expiry and test the owner view with a controlled clock.

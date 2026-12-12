@@ -77,3 +77,45 @@ test('a user can edit only their own profile and preferences', async () => {
   expect(await t.query(api.users.viewer, {})).toBeNull()
   await expect(t.mutation(api.users.updatePreferences, { theme: 'light' })).rejects.toThrow('Profile access denied.')
 })
+
+test('only owners can list or remove members, and the target must belong to that project', async () => {
+  const t = convexTest(schema, modules)
+  const projectId = await t.mutation(internal.projects.create, { name: 'Shared', ownerFirebaseUid: owner.subject })
+  const second = await t.mutation(internal.projects.create, { name: 'Second', ownerFirebaseUid: other.subject })
+  await t.mutation(internal.projects.addMember, { projectId, firebaseUid: other.subject })
+  const asOwner = t.withIdentity(owner)
+  const asOther = t.withIdentity(other)
+  const { members } = await asOwner.query(api.projects.listMembers, { projectId })
+  expect(members).toEqual(['owner', 'member'].map(role => ({
+    role, isSelf: role === 'owner', membershipId: expect.any(String), joinedAt: expect.any(Number),
+    displayName: null, invitedEmail: null,
+  })))
+  const target = { projectId, membershipId: members[1]!.membershipId }
+  for (const caller of [t, asOther]) {
+    await expect(caller.query(api.projects.listMembers, { projectId })).rejects.toThrow('Only project owners')
+    await expect(caller.mutation(api.projects.removeProjectMember, target)).rejects.toThrow('Only project owners')
+  }
+  await expect(asOwner.mutation(api.projects.removeProjectMember, { projectId, membershipId: members[0]!.membershipId }))
+    .rejects.toThrow('The project owner cannot be removed')
+  await expect(asOther.mutation(api.projects.removeProjectMember, { ...target, projectId: second }))
+    .rejects.toThrow('Membership not found')
+  expect(await asOther.query(api.projects.viewerMembership, { projectId })).toMatchObject({ role: 'member' })
+  await asOwner.mutation(api.projects.removeProjectMember, target)
+  expect(await asOther.query(api.projects.viewerMembership, { projectId })).toBeNull()
+  expect(await asOther.query(api.projects.list, {})).toMatchObject({ projects: [{ projectId: second, role: 'owner' }] })
+  expect((await asOwner.query(api.projects.listMembers, { projectId })).members).toEqual([members[0]])
+})
+
+test('member pages are bounded and scoped to the project', async () => {
+  const t = convexTest(schema, modules)
+  const projectId = await t.mutation(internal.projects.create, { name: 'Shared', ownerFirebaseUid: owner.subject })
+  await t.mutation(internal.projects.create, { name: 'Separate', ownerFirebaseUid: owner.subject })
+  for (let i = 0; i < 26; i++) await t.mutation(internal.projects.addMember, { projectId, firebaseUid: 'user-' + i })
+  const asOwner = t.withIdentity(owner)
+  const first = await asOwner.query(api.projects.listMembers, { projectId })
+  expect(first.members).toHaveLength(25)
+  const last = await asOwner.query(api.projects.listMembers, { projectId, cursor: first.nextCursor! })
+  expect(last.members).toHaveLength(2)
+  expect(last.nextCursor).toBeNull()
+  expect(new Set([...first.members, ...last.members].map(m => m.membershipId)).size).toBe(27)
+})

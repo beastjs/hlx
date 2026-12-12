@@ -10,17 +10,32 @@ props { projectId, user }: Props
 setup
   const client = inviteClient(user, projectId);
   const [invites, setInvites] = useState<ProjectInvite[]>([]);
-  const [shareLink, setShareLink] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [shareLink, setShareLink] = useState<{ url: string; expiresAt: number } | null>(null);
+  const [busy, setBusy] = useState(true);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
 
   useEffect(() => {
     let current = true;
     void client.list().then(rows => { if (current) setInvites(rows); })
-      .catch(reason => { if (current) setError(inviteError(reason, 'Could not load pending invites.')); });
+      .catch(reason => { if (current) setError(inviteError(reason, 'Could not load pending invites.')); })
+      .finally(() => { if (current) setBusy(false); });
     return () => { current = false; };
   }, [projectId, user.uid]);
+
+  useEffect(() => {
+    const next = Math.min(shareLink?.expiresAt ?? Infinity, ...invites.map(row => row.expiresAt));
+    if (!Number.isFinite(next)) return;
+    const timer = window.setTimeout(() => {
+      const now = Date.now();
+      setInvites(rows => rows.filter(row => row.expiresAt > now));
+      if (shareLink && shareLink.expiresAt <= now) {
+        setShareLink(null);
+        setStatus('Invite link expired.');
+      }
+    }, Math.max(0, next - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [invites, shareLink]);
 
   async function create(event: Event) {
     event.preventDefault();
@@ -29,10 +44,10 @@ setup
     setBusy(true);
     setError('');
     setStatus('');
-    setShareLink('');
+    setShareLink(null);
     try {
-      const { token } = await client.create(email);
-      setShareLink(new URL('/invite#' + token, window.location.origin).href);
+      const { token, expiresAt } = await client.create(email);
+      setShareLink({ url: new URL('/invite#' + token, window.location.origin).href, expiresAt });
       form.reset();
       setInvites(await client.list());
     } catch (reason) {
@@ -41,8 +56,9 @@ setup
   }
 
   async function copy() {
+    if (!shareLink || shareLink.expiresAt <= Date.now()) return;
     try {
-      await navigator.clipboard.writeText(shareLink);
+      await navigator.clipboard.writeText(shareLink.url);
       setStatus('Invite link copied.');
     } catch {
       setStatus('Select and copy the invite link.');
@@ -55,7 +71,7 @@ setup
     setError('');
     try {
       await client.revoke(inviteId);
-      setShareLink('');
+      setShareLink(null);
       setInvites(rows => rows.filter(row => row.inviteId !== inviteId));
       setStatus('Invite revoked.');
     } catch (reason) {
@@ -72,7 +88,7 @@ section.tools
   if shareLink
     div.invite-actions
       label(for="invite-link") Invite link
-      input#invite-link(type="text" value={shareLink} readonly)
+      input#invite-link(type="text" value={shareLink.url} readonly)
       button.secondary(type="button" onClick={copy}) Copy invite link
   if status
     p(role="status") #{status}

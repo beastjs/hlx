@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test'
+import { expect, setSystemTime, test } from 'bun:test'
 import { createHmac } from 'node:crypto'
 import { createDashboardIdentity } from './identity'
 import { deliverConvexWebhook } from './container'
@@ -192,4 +192,30 @@ test('dashboard and developer upload quota failures map to HTTP responses and ab
   expect(full.status).toBe(409)
   expect((await full.json()).error).toContain('storage limit')
   expect(writes).toEqual(['begin', 'abort', 'begin', 'abort'])
+})
+
+test('issued private playback URLs work only until the 35-minute grant expires', async () => {
+  const store = createConvexStore((async (op: string) => {
+    if (op !== 'privateOutput') throw new Error(op)
+    return { prefix: 'output/', projectId: 'project-a' }
+  }) as MediaRpc, origin)
+  const playback = createPlayback(store, { read: async () => new Response('media') },
+    { bucket: 'output', mediaOrigin, secret: 'local-only-playback-secret-32-bytes' })
+  const start = Date.UTC(2026, 11, 12)
+  const expiry = start + 35 * 60 * 1000
+  try {
+    setSystemTime(start)
+    const grant = await playback.privateGrant('project-a', crypto.randomUUID())
+    expect(grant?.expiresAt).toBe(new Date(expiry).toISOString())
+    for (const url of [grant!.manifestUrl, grant!.posterUrl]) {
+      setSystemTime(expiry - 1)
+      const response = await playback.media(new Request(url))
+      expect(response.status).toBe(200)
+      expect(response.headers.get('Cache-Control')).toBe('no-store')
+      setSystemTime(expiry)
+      expect((await playback.media(new Request(url))).status).toBe(403)
+    }
+  } finally {
+    setSystemTime()
+  }
 })

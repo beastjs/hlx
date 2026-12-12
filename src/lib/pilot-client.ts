@@ -69,13 +69,23 @@ export type ProjectAlert = FunctionReturnType<typeof api.mediaAlerts.list>[numbe
 
 export function watchProjectAlerts(user: User, projectId: Project['projectId'],
   onUpdate: (alerts: ProjectAlert[]) => void, onError: () => void) {
+  return watchAuthenticated(user, client => client.onUpdate(api.mediaAlerts.list, { projectId }, onUpdate, onError), onError)
+}
+
+export function watchMembership(user: User, projectId: Project['projectId'], onRemoved: () => void, onError: () => void) {
+  return watchAuthenticated(user, client => client.onUpdate(api.projects.viewerMembership, { projectId }, member => {
+    if (!member) onRemoved()
+  }, onError), onError)
+}
+
+function watchAuthenticated(user: User, subscribe: (client: ConvexClient) => () => void, onError: () => void) {
   if (!convexUrl) {
     onError()
     return
   }
   const client = new ConvexClient(convexUrl)
   client.setAuth(({ forceRefreshToken }) => user.getIdToken(forceRefreshToken).catch(() => null))
-  const unsubscribe = client.onUpdate(api.mediaAlerts.list, { projectId }, onUpdate, onError)
+  const unsubscribe = subscribe(client)
   return () => {
     unsubscribe()
     void client.close()
@@ -99,6 +109,7 @@ export async function publicPlayback(playbackId: string, signal?: AbortSignal) {
   return checked<Playback>(await fetch(mediaUrl(`/v1/playbacks/${encodeURIComponent(playbackId)}`), { signal }))
 }
 
+export type ProjectMember = FunctionReturnType<typeof api.projects.listMembers>['members'][number]
 export type ProjectKey = FunctionReturnType<typeof api.projectKeys.list>['keys'][number]
 
 export function projectClient(user: User, projectId: Project['projectId']) {
@@ -132,6 +143,10 @@ export function projectClient(user: User, projectId: Project['projectId']) {
     unpublish: (id: string) => request<Asset>(`/v1/assets/${id}/unpublish`, { method: 'POST' }),
     remove: (id: string) => request<void>(`/v1/assets/${id}`, { method: 'DELETE' }),
     reportError: (id: string) => request<void>(`/v1/assets/${id}/playback-errors`, { method: 'POST' }),
+    listMembers: async (cursor?: string) =>
+      (await signedInConvex(user)).query(api.projects.listMembers, { projectId, cursor }),
+    removeMember: async (membershipId: ProjectMember['membershipId']) =>
+      (await signedInConvex(user)).mutation(api.projects.removeProjectMember, { projectId, membershipId }),
     listKeys: async (revoked: boolean, cursor?: string) =>
       (await signedInConvex(user)).query(api.projectKeys.list, { projectId, revoked, cursor }),
     renameKey: async (keyId: string, name: string) =>

@@ -6,6 +6,7 @@ import LibrarySummary from './LibrarySummary.btsx'
 import PilotPlayer from './PilotPlayer.btsx'
 import PilotProjectAlerts from './PilotProjectAlerts.btsx'
 import PilotProjectInvites from './PilotProjectInvites.btsx'
+import PilotProjectMembers from './PilotProjectMembers.btsx'
 import PilotProjectKeys from './PilotProjectKeys.btsx'
 import PilotProjectLimits from './PilotProjectLimits.btsx'
 
@@ -265,7 +266,9 @@ DashboardShell(alertCount={alerts === 'error' ? 'error' : alerts?.length} worksp
       fragment
         if screen === 'Alerts'
           PilotProjectAlerts(alerts={alerts})
-        div(hidden={screen !== 'Invites'})
+        if screen === 'Members'
+          PilotProjectMembers(client={library.client} projectName={library.workspace.project.name} invite={() => navigate('Invites')})
+        if screen === 'Invites'
           PilotProjectInvites(projectId={library.workspace.project.projectId} user={library.workspace.user})
         if screen === 'API keys'
           PilotProjectKeys(client={library.client})

@@ -3,10 +3,9 @@ import { internal } from './_generated/api'
 import type { Id } from './_generated/dataModel'
 import { action, internalMutation, mutation, query, type MutationCtx, type QueryCtx } from './_generated/server'
 import { firebaseIssuer, getViewer, provisionUser } from './identity'
-import { membership } from './projects'
+import { maxPending, membership, pendingInvites } from './projects'
 
 const lifetimeMs = 7 * 24 * 60 * 60 * 1000
-const maxPending = 100
 
 function hex(bytes: Uint8Array) {
   return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('')
@@ -29,12 +28,6 @@ async function requireOwner(ctx: QueryCtx | MutationCtx, projectId: Id<'projects
   }
 }
 
-function pendingInvites(ctx: QueryCtx | MutationCtx, projectId: Id<'projects'>, now: number) {
-  return ctx.db.query('projectInvites').withIndex('by_project_and_state_and_expiry', index =>
-    index.eq('projectId', projectId).eq('state', 'pending').gt('expiresAt', now),
-  )
-}
-
 export const create = action({
   args: { projectId: v.id('projects'), email: v.string() },
   returns: v.object({ token: v.string(), expiresAt: v.number() }),
@@ -54,7 +47,7 @@ export const save = internalMutation({
     if (!email) throw new ConvexError('Enter a valid email address.')
 
     const now = Date.now()
-    const pending = await pendingInvites(ctx, projectId, now).take(maxPending)
+    const pending = await pendingInvites(ctx, projectId, now)
     if (pending.length === maxPending) throw new ConvexError('This project already has 100 pending invitations.')
 
     const expiresAt = now + lifetimeMs
@@ -68,7 +61,7 @@ export const list = query({
   returns: v.array(v.object({ inviteId: v.id('projectInvites'), email: v.string(), expiresAt: v.number() })),
   handler: async (ctx, { projectId }) => {
     await requireOwner(ctx, projectId)
-    const invites = await pendingInvites(ctx, projectId, Date.now()).order('desc').take(maxPending)
+    const invites = await pendingInvites(ctx, projectId, Date.now())
     return invites.map(invite => ({ inviteId: invite._id, email: invite.email, expiresAt: invite.expiresAt }))
   },
 })

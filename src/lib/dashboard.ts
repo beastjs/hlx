@@ -8,7 +8,7 @@ export type Library =
   | { workspace: Workspace; client: Client }
   | { workspace?: undefined; client: Pick<Client, 'list' | 'upload' | 'preview'> }
 
-export type Screen = 'Overview' | 'Videos' | 'Alerts' | 'Invites' | 'API keys'
+export type Screen = 'Overview' | 'Videos' | 'Alerts' | 'Members' | 'Invites' | 'API keys'
 
 export function preferredTheme() {
   try {

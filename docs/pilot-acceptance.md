@@ -133,6 +133,15 @@ On December 12, 2026, Convex staging dev `wooden-sockeye-108` added the project 
 - Cancelling revocation kept the original usable. Confirming revocation moved it to read-only history. The original returned 401 and the replacement returned 200 on `GET /v1/limits`. The owner revoked the replacement and verified 401 and zero remaining active keys in the fixture.
 - Another project's Firebase user could neither read nor rename keys. A developer key could not issue credentials. Local tests covered member denial, metadata-only responses, pagination, and repeat revocation. The build, type checks, 33 Convex tests and 6 media tests passed. Chrome and Playwright WebKit also exercised the local name-save failure case.
 
+### Member management staging verification
+
+On December 12, 2026, Convex staging dev `wooden-sockeye-108` added `projects.listMembers`, `projects.removeProjectMember`, and indexes for project membership and accepted invitations. All 54 previous functions remained available. The served JavaScript for dashboard version `1a77ba14-0a0e-41e4-b66c-619ae5241c82` matched the build. The runner and media Worker were unchanged.
+
+- Chrome 158.0.8127.108 used separate owner and member sessions in the rehearsal project. Only the owner saw **Members**. The list fit a 375-pixel viewport and offered removal only for the member. Direct attempts by the member to list or remove members failed, including an attempt to use the membership ID in another project they owned.
+- Cancelling removal kept `GET /v1/limits` at 200. Confirming cleared the member’s open dashboard and a reload showed **Project unavailable**. The same Firebase token returned 403 for limits, asset listing, and new playback requests. Limits for the member’s other project still returned 200.
+- Advancing the browser clock seven days cleared the pending invite row and share link. The temporary invitation was revoked on the server. The fixture ended with its original owner and unchanged pre-existing invitation.
+- Type checks, build, 36 Convex tests and 7 media tests passed. Tests covered direct owner removal, pagination, duplicate invitations, and stale confirmations after rejoining. A controlled media clock verified that existing private playlist and poster URLs returned 200 immediately before the 35-minute deadline and 403 at expiry.
+
 ## Release checklist
 
 - [x] From the Wrangler-deployed dashboard, a Firebase user can sign in, see their Convex projects, and reload a protected deep link. A token expired during use is refreshed, and signing out clears the protected view. Another project’s data is inaccessible in Convex and through the media API.

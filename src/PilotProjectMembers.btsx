@@ -1,0 +1,93 @@
+import { useEffect, useState } from 'octane'
+import type { ProjectMember, projectClient } from './lib/pilot-client'
+
+module
+  interface Props { client: ReturnType<typeof projectClient>; projectName: string; invite: () => void }
+  const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
+
+  function identity(member: ProjectMember) {
+    return member.invitedEmail || 'Membership ' + member.membershipId;
+  }
+
+  function label(member: ProjectMember) {
+    if (member.isSelf) return member.displayName ? member.displayName + ' (you)' : 'You';
+    return member.displayName || identity(member);
+  }
+
+props { client, projectName, invite }: Props
+
+setup
+  const [cursor, setCursor] = useState<string | undefined>(undefined);
+  const [version, setVersion] = useState(0);
+  const [page, setPage] = useState<Awaited<ReturnType<typeof client.listMembers>> | null>(null);
+  const [listError, setListError] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState('');
+  const [error, setError] = useState('');
+
+  function refresh() {
+    setVersion(value => value + 1);
+  }
+
+  useEffect(() => {
+    let current = true;
+    setListError(false);
+    setPage(null);
+    void client.listMembers(cursor).then(result => { if (current) setPage(result); })
+      .catch(() => { if (current) setListError(true); });
+    return () => { current = false; };
+  }, [cursor, version]);
+
+  async function remove(member: ProjectMember) {
+    if (busy || member.role !== 'member') return;
+    const target = member.displayName ? member.displayName + ' (' + identity(member) + ')' : identity(member);
+    if (!window.confirm('Remove ' + target + ' from ' + projectName + '? They will lose signed-in access immediately. Existing private links may work for up to 35 minutes. Project API keys will keep working.')) return;
+    setBusy(true);
+    setStatus('');
+    setError('');
+    try {
+      await client.removeMember(member.membershipId);
+      setStatus(target + ' removed.');
+      setCursor(undefined);
+    } catch {
+      setError('Could not confirm removal. Check the updated list before trying again.');
+    } finally {
+      refresh();
+      setBusy(false);
+    }
+  }
+
+section.tools.member-manager(aria-label="Project members")
+  header.section-heading
+    h2.eyebrow Project members
+    button.primary(type="button" disabled={busy} onClick={invite}) Invite member
+  if status
+    p.member-info(role="status") #{status}
+  if error
+    p.error(role="alert") #{error}
+  if listError
+    div
+      p.error(role="alert") Could not load members.
+      button.text-link(type="button" onClick={refresh}) Retry
+  elseif !page
+    p.note(role="status") Loading members…
+  elseif !page.members.length
+    p.note No more members.
+  else
+    ul.data-list
+      each member in page.members key member.membershipId
+        li.data-row
+          div.member-info
+            strong #{label(member)}
+            if member.displayName && !member.isSelf
+              p.note #{identity(member)}
+            p.note #{member.role === 'owner' ? 'Owner' : 'Member'} · Joined #{dateFormat.format(member.joinedAt)}
+          if member.role === 'member'
+            button.text-link.delete(type="button" disabled={busy} aria-label={'Remove ' + identity(member)} onClick={() => remove(member)}) Remove
+  if cursor || page?.nextCursor
+    div.pagination
+      if cursor
+        button.text-link(type="button" disabled={busy} onClick={() => setCursor(undefined)}) First page
+      if page?.nextCursor
+        button.text-link(type="button" disabled={busy} onClick={() => { if (page?.nextCursor) setCursor(page.nextCursor); }}) Next page
+  p.note Removing a member keeps their videos. Rotate any API keys they had access to.

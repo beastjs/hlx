@@ -4,6 +4,8 @@ Firebase issues dashboard ID tokens. The Bun media API verifies them and checks 
 
 Use the internal Convex functions `projects:create` and `projects:addMember` to provision a pilot project. Creation takes `name` and `ownerFirebaseUid`. Adding a member takes `projectId` and `firebaseUid`. Configure the same `FIREBASE_PROJECT_ID` on Convex and the media runner. [Pilot quickstart](pilot-quickstart.md)
 
+Owners can [remove project members](pilot-quickstart.md#remove-a-project-member) in the dashboard. Subsequent requests with the removed member's Firebase token return HTTP 403 for that project. Project keys remain valid until revoked. Signed private playback URLs expire 35 minutes after issuance, even if access changes in the meantime.
+
 ## Media endpoints
 
 Dashboard requests send a Firebase ID token in `Authorization: Bearer …` and select the project with `?projectId=…`. Developer requests send a project API key in the same header. The API key determines the project.

@@ -14,7 +14,7 @@ module
     children?: OctaneNode
   }
   const libraryScreens: Screen[] = ['Overview', 'Videos']
-  const projectScreens: Screen[] = ['Alerts', 'Invites', 'API keys']
+  const projectScreens: Screen[] = ['Alerts', 'Members', 'Invites', 'API keys']
 
 component Sidebar
   props { alertCount, workspace, screen, navigate, compact, toggle, dark, toggleTheme, mobile }: SidebarProps

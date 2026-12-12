@@ -111,3 +111,29 @@ test('Firebase custom JWT verification uses the raw boolean claim when present',
   expect(await customIdentity.action(api.projectInvites.accept, { token })).toEqual({ projectId })
   expect(await customIdentity.query(api.projects.viewerMembership, { projectId })).toEqual({ projectId, role: 'member' })
 })
+
+test('removal cancels duplicate invites for the joined address and stale confirmations cannot remove a rejoin', async () => {
+  const { t, projectId, otherProjectId, asOwner, asOther } = await setup()
+  const asRecipient = t.withIdentity(recipient)
+  const invite = () => asOwner.action(api.projectInvites.create, { projectId, email: recipient.email })
+  const accepted = await invite()
+  const duplicate = await invite()
+  await asOwner.action(api.projectInvites.create, { projectId, email: 'elsewhere@example.test' })
+  await asOther.action(api.projectInvites.create, { projectId: otherProjectId, email: recipient.email })
+  await asRecipient.action(api.projectInvites.accept, { token: accepted.token })
+  await t.mutation(internal.projects.addMember, { projectId: otherProjectId, firebaseUid: recipient.subject })
+  const list = () => asOwner.query(api.projects.listMembers, { projectId })
+  const member = (await list()).members[1]!
+  expect(member.invitedEmail).toBe(recipient.email)
+  expect((await asOther.query(api.projects.listMembers, { projectId: otherProjectId })).members[1]!.invitedEmail).toBeNull()
+  const target = { projectId, membershipId: member.membershipId }
+  await asOwner.mutation(api.projects.removeProjectMember, target)
+  for (const { token } of [accepted, duplicate]) {
+    await expect(asRecipient.action(api.projectInvites.accept, { token })).rejects.toThrow('unavailable')
+  }
+  expect(await asOwner.query(api.projectInvites.list, { projectId })).toMatchObject([{ email: 'elsewhere@example.test' }])
+  expect(await asOther.query(api.projectInvites.list, { projectId: otherProjectId })).toMatchObject([{ email: recipient.email }])
+  await asRecipient.action(api.projectInvites.accept, { token: (await invite()).token })
+  await expect(asOwner.mutation(api.projects.removeProjectMember, target)).rejects.toThrow('Membership not found')
+  expect((await list()).members[1]!.membershipId).not.toBe(target.membershipId)
+})

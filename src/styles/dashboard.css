@@ -198,12 +198,13 @@
 .tools label { grid-column: 1 / -1; }
 .tools input { min-width: 0; min-height: 38px; border: 1px solid var(--line); padding-inline: 12px; border-radius: 7px; }
 .data-row .text-link { flex-shrink: 0; }
-.key-manager { grid-template-columns: minmax(0, 1fr); }
+.member-manager, .key-manager { grid-template-columns: minmax(0, 1fr); }
 .key-manager .section-heading, .key-manager .data-row { flex-wrap: wrap; }
 .key-actions, .key-filters, .key-secret { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; }
 .key-filters .text-link { text-decoration: none; font-size: 14px; }
 .key-filters [aria-pressed="true"] { color: var(--foreground); font-weight: 500; text-decoration: underline; text-decoration-color: currentColor; }
-.key-info { display: grid; gap: 4px; min-width: 0; }
+.member-info { overflow-wrap: anywhere; }
+.member-info, .key-info { display: grid; gap: 4px; min-width: 0; }
 .key-info code { color: var(--muted); }
 .key-editor, .credentials { display: grid; gap: 16px; padding-block: 20px; border-top: 1px solid var(--hairline); }
 .key-editor form { max-width: 620px; }
