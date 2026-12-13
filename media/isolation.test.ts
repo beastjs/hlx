@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
+import { parseEnv } from 'node:util'
 import { createConvexStore, digest, type MediaRpc } from './convex-store'
 import { backendMatches, checkBackend, edgeMatches, production, productionReady, staging } from './deployment'
 import { acceptsEdgeOrigin, edgeOriginHeader } from './edge-headers'
@@ -46,6 +47,21 @@ test('the production dashboard, tunnel and runner must agree on the environment'
   }
   expect(edgeMatches(target.media, { ...bindings, HLX_EDGE_METADATA_TOKEN: 'staging' }, target)).toBe(false)
   expect(edgeMatches(staging.media, { ...edge.vars, HLX_MEDIA_UPSTREAM: staging.upstream }, target)).toBe(true)
+})
+
+test('the production service template starts only with separate provider assignments and credentials', () => {
+  const template = parseEnv(readFileSync('infra/production-media.env.example', 'utf8'))
+  expect(Object.keys(template).sort()).toEqual(Object.keys(runner).sort())
+  expect(() => checkRunner(template, true, target)).toThrow()
+  expect(() => checkRunner(template, false, target)).toThrow()
+  for (const key of [
+    'FIREBASE_PROJECT_ID', 'CONVEX_URL', 'CONVEX_SITE_URL', 'HLX_MEDIA_SERVICE_TOKEN', 'HLX_PLAYBACK_SECRET',
+    'HLX_EDGE_METADATA_TOKEN', 'HLX_R2_ACCESS_KEY_ID', 'HLX_R2_SECRET_ACCESS_KEY',
+  ] as const) {
+    expect(template[key]).toBe('')
+    template[key] = runner[key]
+  }
+  expect(() => checkRunner(template, true, target)).not.toThrow()
 })
 
 test('missing or mixed production settings fail before runner or dashboard startup', () => {

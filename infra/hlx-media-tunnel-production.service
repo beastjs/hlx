@@ -1,0 +1,22 @@
+[Unit]
+Description=HLX production Cloudflare Tunnel
+Wants=network-online.target hlx-media-production.service
+After=network-online.target hlx-media-production.service
+
+[Service]
+Type=exec
+DynamicUser=yes
+User=hlx-tunnel-prod
+LoadCredential=connector:/etc/hlx-production/cloudflared.token
+ExecStartPre=/usr/bin/curl --fail --silent --show-error --max-time 5 http://127.0.0.1:3051/internal/health
+ExecStart=/opt/hlx-production/bin/cloudflared tunnel --no-autoupdate --protocol quic --edge-ip-version 4 run --token-file %d/connector
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+UMask=0077
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=multi-user.target

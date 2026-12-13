@@ -1,6 +1,6 @@
 # Production isolation
 
-**December 13, 2026 · Local safeguards verified.** HLX has no live production setup. Keep all beta accounts, videos, API keys and embed URLs on staging. A production deployment requires new resources and the live checks below.
+**December 13, 2026 · Production provisioning blocked.** Convex reported that the `re-up` team reached its 40-deployment limit while resolving the default production deployment for `hlx`. No production deployment was created. A slot or an approved alternative project with capacity is needed. The staging and personal deployments remain in use. Keep all beta accounts, videos, API keys and embed URLs on staging. A production deployment requires new resources and the live checks below.
 
 ## Inventory
 
@@ -17,6 +17,18 @@ The staging runner reported both services active. Cloudflare returned Worker-not
 | Tunnel | `hlx-origin-staging.livesnapsnow.com`, service `hlx-media-tunnel` | New tunnel and connector token for `hlx-origin-production.livesnapsnow.com` |
 | Backups | `hlx-staging-convex-backup` writes encrypted exports to `hlx-staging-convex-backups` | Separate backup job, deployment key, bucket, encryption identity, retention policy and restore drill. Include originals in the recovery plan. |
 | Alerts | Staging uptime cron and `hlx-uptime-notify-staging` | Separate probes, relay credential, recipients and response owner. The staging probe only runs on the staging deployment. |
+
+## Production runner and tunnel
+
+Use the [media runner](../infra/hlx-media-production.service) and [tunnel](../infra/hlx-media-tunnel-production.service) system units on a Linux host. They run under separate dynamic identities, outside the staging user's home. Neither service is installed by the repository checks.
+
+1. Place trusted Linux binaries at `/opt/hlx-production/bin/bun` and `/opt/hlx-production/bin/cloudflared`. Install FFmpeg, FFprobe and curl on the host. Allow space for two concurrent encodes in the runner's private temporary directory.
+2. Prepare a clean checkout of the approved revision with `bun install --frozen-lockfile --production`. Point `/opt/hlx-production/current` at it. Keep binaries and code readable and executable by the services, writable only by the administrator. Keep a previous release available for rollback.
+3. In a root-only `/etc/hlx-production` directory, create `media.env` from the [template](../infra/production-media.env.example). Use the provider assignments and independent secrets below. Put the new tunnel token in `cloudflared.token`. Both files should be owned by root with mode 0600. Only the tunnel unit receives the connector credential.
+4. After verifying the provider settings, install the two unit files under `/etc/systemd/system` and reload systemd. Start only `hlx-media-production.service` first. Require HTTP 204 from `http://127.0.0.1:3051/internal/health` and verify the origin checks on both runners before connecting the production tunnel. Configure its upstream as `http://127.0.0.1:3051`. Keep public routing closed during the rehearsal.
+5. To roll back, stop the production tunnel, drain the runner and stop it. Restore the previous production release, repeat the health and routing checks and restore the tunnel only after they pass. Leave the staging units and configuration untouched.
+
+On December 13, `bash scripts/verify-production-units.sh` passed on Linux with systemd 262. The check uses an isolated filesystem and inert executables to validate both service definitions. The [environment test](../media/isolation.test.ts) rejected the unfilled template and accepted synthetic production settings. Actual service startup and tunnel routing still require live verification.
 
 ## Configuration before deployment
 

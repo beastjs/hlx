@@ -1,0 +1,25 @@
+[Unit]
+Description=HLX production media API and FFmpeg runner
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=exec
+DynamicUser=yes
+User=hlx-media-prod
+WorkingDirectory=/opt/hlx-production/current
+EnvironmentFile=/etc/hlx-production/media.env
+ExecStart=/opt/hlx-production/bin/bun --no-env-file media/container.ts --production
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+UMask=0077
+# Let Bun drain active jobs before terminating its FFmpeg children.
+KillMode=mixed
+TimeoutStopSec=35min
+Restart=on-failure
+RestartSec=5s
+
+[Install]
+WantedBy=multi-user.target

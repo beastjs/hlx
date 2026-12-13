@@ -20,6 +20,7 @@ jobs:
           bun-version: 1.4.0
       - run: bun install --frozen-lockfile
       - run: bun run check
+      - run: bash scripts/verify-production-units.sh
       - run: bun run test:convex
       - run: bun run test:media
       - run: bun run test:docs
