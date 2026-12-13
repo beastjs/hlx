@@ -126,6 +126,15 @@ test('an edge routed to the other runner is refused before media access', () => 
   expect(acceptsEdgeOrigin(new Request('https://runner.invalid'), target.media)).toBe(false)
 })
 
+test('the production backup bucket is outside both media runners', async () => {
+  const storage = createR2('http://127.0.0.1:1', 'fixture', 'fixture', [target.originals, target.renditions])
+  for (const name of ['HLX_SOURCE_BUCKET', 'HLX_OUTPUT_BUCKET']) {
+    expect(() => checkRunner({ [name]: target.backups }, false, target)).toThrow()
+    expect(() => checkRunner({ ...runner, [name]: target.backups }, true, target)).toThrow(name)
+  }
+  await expect(storage.list(target.backups, 'convex/')).rejects.toThrow('storage scope')
+})
+
 test('restored staging jobs cannot read, delete or abort uploads in staging buckets', async () => {
   const storage = createR2('http://127.0.0.1:1', 'fixture', 'fixture', [target.originals, target.renditions])
   const bucket = 'hlx-staging-originals'

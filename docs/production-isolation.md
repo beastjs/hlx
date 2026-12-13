@@ -4,7 +4,7 @@
 
 ## Inventory
 
-The staging runner reported both services active. Cloudflare returned Worker-not-found for both proposed production names. Its bucket list contained only the three staging HLX buckets. The Firebase inventory showed one HLX project. Only the Convex assignment is confirmed for production. The other production entries are planned.
+The staging runner reported both services active. Cloudflare returned Worker-not-found for both proposed production names. The Convex deployment and three R2 buckets are provisioned. The production dashboard, media Worker, runner, tunnel, backup job and alert delivery still need live setup.
 
 | Resource | Staging | Production plan |
 | --- | --- | --- |
@@ -12,11 +12,17 @@ The staging runner reported both services active. Cloudflare returned Worker-not
 | Media Worker | `https://hlx-media-staging.phtn458.workers.dev` | `https://hlx-media-production.phtn458.workers.dev` |
 | Firebase | `hlx-1202` | New project, web app, API key and authorized dashboard domain |
 | Convex | Dev `wooden-sockeye-108` | Default production `wry-hamster-217`. Use the [verified URL pair](#convex-deployment-selection). |
-| Storage | `hlx-staging-originals`, `hlx-staging-renditions` | `hlx-production-originals`, `hlx-production-renditions` with a dedicated bucket-scoped access key |
+| Storage | `hlx-staging-originals`, `hlx-staging-renditions` | `hlx-production-originals`, `hlx-production-renditions` provisioned. Dedicated bucket-scoped access key pending. |
 | Linux runner | `rzsh`, user service `hlx-media`, loopback port 3050 | Separate service account, checkout and environment file, loopback port 3051 |
 | Tunnel | `hlx-origin-staging.livesnapsnow.com`, service `hlx-media-tunnel` | New tunnel and connector token for `hlx-origin-production.livesnapsnow.com` |
-| Backups | `hlx-staging-convex-backup` writes encrypted exports to `hlx-staging-convex-backups` | Separate backup job, deployment key, bucket, encryption identity, retention policy and restore drill. Include originals in the recovery plan. |
+| Backups | `hlx-staging-convex-backup` writes encrypted exports to `hlx-staging-convex-backups` | Private bucket `hlx-production-convex-backups` provisioned. Separate backup job, deployment key, encryption identity, retention policy and restore drill pending. Protect originals independently. |
 | Alerts | Staging uptime cron and `hlx-uptime-notify-staging` | Separate probes, relay credential, recipients and response owner. The staging probe only runs on the staging deployment. |
+
+## Production R2 verification
+
+On December 14, 2026, the three production buckets were created in Cloudflare account `phtn`. Wrangler reported APAC placement, Standard storage, zero objects and zero bytes for each bucket. Public access through `r2.dev` was disabled and none had custom domains.
+
+A read-only list request with the local staging media credential succeeded on both staging media buckets and returned `AccessDenied` (HTTP 403) on each production bucket. The Linux staging runner credential still needs independent verification. This check covers listing only. The production runner must have object read and write access to the originals and renditions buckets alone. Keep the backup writer separate. The [runner tests](../media/isolation.test.ts) reject the production backup bucket in both media configurations.
 
 ## Production runner and tunnel
 

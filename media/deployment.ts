@@ -19,6 +19,7 @@ export const production = {
   upstream: 'https://hlx-origin-production.livesnapsnow.com',
   originals: 'hlx-production-originals',
   renditions: 'hlx-production-renditions',
+  backups: 'hlx-production-convex-backups',
   endpoint: 'https://c23c4b0675fa2c6e7530e74e31bc17c5.r2.cloudflarestorage.com',
 }
 
