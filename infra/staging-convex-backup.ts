@@ -103,7 +103,31 @@ async function storeEncryptedSnapshot(env: Env, key: string, snapshot: string, s
   return object
 }
 
+// Use snapshot time, since copying an old archive can refresh the R2 upload time.
+async function backupFresh(bucket: R2Bucket, now: number) {
+  const dayMs = 86_400_000
+  for (const day of [manilaDay(now), manilaDay(now - dayMs)]) {
+    const object = await bucket.head(prefix + day + '.zip.age')
+    if (!object) continue
+    const snapshot = object.customMetadata?.snapshot
+    const bytes = Number(object.customMetadata?.sourceBytes)
+    if (!snapshot || !/^\d{18,20}$/.test(snapshot) || !Number.isSafeInteger(bytes) ||
+      bytes < 22 || object.size <= bytes) return false
+    const started = Number(BigInt(snapshot) / 1_000_000n)
+    return manilaDay(started) === day && started <= now && now - started <= dayMs + 15 * 60_000
+  }
+  return false
+}
+
 export default {
+  async fetch(request, env) {
+    const headers = { 'Cache-Control': 'no-store' }
+    if (new URL(request.url).pathname !== '/freshness') return new Response(null, { status: 404, headers })
+    if (request.method !== 'GET') return new Response(null, { status: 405, headers })
+    const fresh = await backupFresh(env.BACKUPS, Date.now()).catch(() => false)
+    return new Response(null, { status: fresh ? 204 : 503, headers })
+  },
+
   async scheduled(controller, env) {
     const day = manilaDay(controller.scheduledTime)
     const key = `${prefix}${day}.zip.age`

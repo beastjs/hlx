@@ -70,6 +70,42 @@ If the named tunnel probe fails, check `systemctl --user status hlx-media.servic
 
 The [backup and recovery runbook](pilot-recovery.md) records the verified Convex staging restore and the procedure for recovering data.
 
+## Staging service monitoring
+
+**Prepared and tested locally on December 13, 2026.** The four new checks are off by default. The existing uptime checks run independently. [Local drill results](pilot-acceptance.md#local-monitoring-drill)
+
+| Check | Schedule | What triggers an alert |
+| --- | --- | --- |
+| Published playback | Every five minutes | A lookup fails, the first rendition is incomplete, or its initialization file or first segment fails the MP4 structure check. Use the Chrome rehearsal for full playback. |
+| Backup | Every five minutes | The private backup Worker cannot confirm a recent encrypted Convex snapshot. See [backup cadence](pilot-recovery.md#backup-cadence). |
+| Cleanup | Every five minutes | At least one project has an unresolved failed cleanup alert, including retries still in progress. |
+| Private upload | Hourly at minute 37 UTC | Configuration or isolation checks fail, a transfer fails, the asset becomes public, readiness exceeds two minutes after transfer, or deletion cannot be confirmed. |
+
+### Enable on staging
+
+1. Confirm the staging operator on duty receives the verified relay mailbox and has agreed to the exercise. Roll out the fixed encoder (`8be17a5`), the private backup Worker, the relay with its `BACKUP_STATUS` service binding, then the Convex changes on `wooden-sockeye-108`. Leave the new flag off until setup is complete. Verify the existing uptime checks still pass.
+2. Publish a short synthetic clip in a dedicated playback project. Set `HLX_STAGING_PLAYBACK_ID` to its public playback UUID. The playback requests count toward the project's delivery metrics.
+3. Create a separate, empty project named **HLX Staging Monitor** with no webhook or tester access. Set `HLX_STAGING_UPLOAD_PROJECT_ID` and store a new project key as `HLX_STAGING_UPLOAD_API_KEY` in staging Convex. Keep the project exclusive to this check. Each run consumes one upload session and creates ordinary job and event records.
+4. Generate a tiny MP4 in an empty temporary directory. Store the single-line base64 output as `HLX_STAGING_UPLOAD_MP4` in staging Convex. Keep credentials out of the repository, command history and logs.
+
+```sh
+ffmpeg -loglevel error -f lavfi -i color=c=blue:s=320x180:r=8 -t 2 -an -c:v libx264 -threads 1 -pix_fmt yuv420p -movflags +faststart monitor.mp4
+openssl base64 -A -in monitor.mp4
+```
+
+5. Confirm both relay settings under [Staging uptime](#staging-uptime). Set `HLX_STAGING_MONITORING_ENABLED=true` alongside `HLX_STAGING_UPTIME_ENABLED=true` on staging only. Check Convex Logs for `mediaUptime:checkService` and `mediaUptime:checkUpload`. The upload check reserves at most one session per UTC hour, polls every five seconds, deletes only its own asset even after a timeout and expects HTTP 404. Confirm asynchronous storage cleanup separately.
+
+### Respond and rehearse
+
+The proposed first responder is the staging operator on duty at the verified relay address. Each check sends once per continuous outage. A healthy observation clears that check and allows the next incident to notify. If the relay fails, inspect Convex Logs and Cloudflare email activity. Failed submissions can retry on the next failed check. A Convex or relay outage can prevent mail entirely.
+
+- For playback, verify the configured fixture and fetch its playlists, initialization file and first segment. Old single-rendition output with a literal `init_%v.mp4` reference may need regeneration from the original.
+- For uploads, check the monitor project, key, limits, queue and runner. A lost creation response or interrupted action can leave a private asset. Verify ownership before retiring it. An active asset blocks the next upload.
+- For backup failures, inspect the scheduled Worker logs and archive metadata. Preserve the last good archive and verify a replacement with the restore procedure.
+- For cleanup, locate the unresolved `failed_cleanup` records, check storage access and have the project owner [retry failed storage cleanup](#retry-failed-storage-cleanup). Confirm quota release and resolution. Escalate persistent failures to the project owner.
+
+For an agreed live alert exercise, temporarily set only the playback fixture ID to an unused UUID. Confirm one alert across two failed checks. Restore the original ID, verify a healthy check and record the revision, timestamps, actual responder and recovery time. To roll back, disable `HLX_STAGING_MONITORING_ENABLED`, let in-flight checks finish, inspect any residual fixture and revoke the monitor key. Preserve the original uptime configuration.
+
 ## Capacity before inviting more teams
 
 Review the [capacity results and invitation criteria](pilot-capacity.md). The rehearsal includes commands for measuring job latency and checking complete playback in Chrome. Use separate test projects with no webhook endpoints.

@@ -9,6 +9,7 @@ export const webhookOutcome = v.union(v.literal('delivered'), v.literal('retry')
 const jobState = v.union(v.literal('queued'), v.literal('running'), v.literal('done'), v.literal('failed'))
 export const deliveryState = v.union(v.literal('pending'), v.literal('sending'), v.literal('delivered'), v.literal('failed'))
 export const eventType = v.union(v.literal('asset.ready'), v.literal('asset.failed'))
+export const uptimeKey = v.union(v.literal('staging'), v.literal('playback'), v.literal('backup'), v.literal('cleanup'), v.literal('upload'))
 export const alertKind = v.union(v.literal('stalled_encode'), v.literal('failed_webhook'), v.literal('failed_cleanup'))
 const partBinding = v.object({ offset: v.number(), size: v.number(), partNumber: v.number(), digest: v.string() })
 
@@ -153,7 +154,8 @@ export default defineSchema({
     storageLimitBytes: v.number(),
   }).index('by_project', ['projectId']),
   mediaUptimeState: defineTable({
-    key: v.literal('staging'),
+    key: uptimeKey,
+    uploadSlot: v.optional(v.number()),
     checkedAt: v.number(),
     outage: v.optional(v.object({
       messageId: v.optional(v.string()),
@@ -172,5 +174,6 @@ export default defineSchema({
     status: v.union(v.number(), v.null()),
     attempts: v.number(),
   }).index('by_kind_and_source', ['kind', 'sourceId'])
+    .index('by_kind_and_resolved', ['kind', 'resolvedAt'])
     .index('by_project_and_resolved_and_detected', ['projectId', 'resolvedAt', 'detectedAt']),
 })

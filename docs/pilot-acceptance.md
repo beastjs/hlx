@@ -195,6 +195,17 @@ On December 13, 2026, Linux runner revision `3b04a10` passed the [two-project wo
 
 The build, type checks, 45 Convex tests, 19 media tests and two documentation tests passed. To roll back this runner change, drain active jobs, restore `media/container.ts` and `media/worker.ts` from `933a038`, restart `hlx-media` and verify HTTP 204 on `/internal/health`. Resume separate scheduling for long uploads if rolled back.
 
+## Local monitoring drill
+
+On December 13, 2026, a disposable anonymous Convex deployment and local S3 emulator exercised the media API on loopback. The staging-only actions remained disabled there. A local test routed the same probe requests to the disposable server. No staging data changed and no mail left the test harness.
+
+- The first playback run exposed a literal `init_%v.mp4` in single-rendition FFmpeg output. A regression test reproduced the failure and passed with `8be17a5`. A newly published fixture then returned HTTP 200 for lookup, master, rendition, initialization file and first segment.
+- A separate private 2,055-byte MP4 produced HTTP 201 for creation and transfer, reached ready, returned 204 on deletion and 404 on the subsequent lookup. After the cleanup worker ran, project storage usage was zero.
+- [Convex tests](../convex/mediaUptime.test.ts) simulated a stale backup, truncated segment and unresolved cleanup failure together. Each check notified once. After recovery, a new stale backup notified again. A simulated two-minute timeout retired its upload, suppressed a second creation that hour and recovered the next hour.
+- [Worker tests](../scripts/monitoring.test.ts) covered the freshness boundary, metadata errors, relay authorization, credential isolation and fixed email content. Both staging Worker dry runs passed.
+
+The [operator procedure](pilot-quickstart.md#respond-and-rehearse) proposes the on-duty staging operator as first responder. Live rollout, delivery, acknowledgement by a named responder and recovery timing are still pending.
+
 ## Release checklist
 
 - [x] From the Wrangler-deployed dashboard, a Firebase user can sign in, see their Convex projects, and reload a protected deep link. A token expired during use is refreshed, and signing out clears the protected view. Another project’s data is inaccessible in Convex and through the media API.
