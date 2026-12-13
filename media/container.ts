@@ -9,6 +9,7 @@ import { createR2 } from './r2'
 import { createR2Ingest, r2PartBytes } from './r2-ingest'
 import { processCleanup, processTranscode } from './worker'
 import type { JobStore, MediaJob } from './jobs'
+import { checkRunner } from './preflight'
 import { isEdgeRequest } from './edge-headers'
 
 function required(name: string) {
@@ -72,6 +73,7 @@ export async function runMediaQueue(
 }
 
 if (import.meta.main) {
+  checkRunner(process.env, process.argv.includes('--production'))
   const rpc = createMediaRpc(required('CONVEX_SITE_URL'), required('HLX_MEDIA_SERVICE_TOKEN'))
   if (process.argv[2] === 'configure-webhook') {
     const projectId = required('HLX_WEBHOOK_PROJECT_ID')
@@ -87,7 +89,8 @@ if (import.meta.main) {
     const mediaOrigin = new URL(required('HLX_MEDIA_PUBLIC_ORIGIN')).origin
     const sourceBucket = required('HLX_SOURCE_BUCKET')
     const outputBucket = required('HLX_OUTPUT_BUCKET')
-    const storage = createR2(required('HLX_R2_ENDPOINT'), required('HLX_R2_ACCESS_KEY_ID'), required('HLX_R2_SECRET_ACCESS_KEY'))
+    const storage = createR2(required('HLX_R2_ENDPOINT'), required('HLX_R2_ACCESS_KEY_ID'), required('HLX_R2_SECRET_ACCESS_KEY'),
+      [sourceBucket, outputBucket])
     const store = createConvexStore(rpc, appOrigin)
     const jobs = createConvexJobs(rpc)
     const capacity = createProjectCapacity(rpc, storage, [sourceBucket, outputBucket])
@@ -102,7 +105,7 @@ if (import.meta.main) {
       maxRequestBodySize: r2PartBytes,
       routes: {
         ...createMediaRoutes(store, identifyDashboard, appOrigin, ingest, playback,
-          projectId => rpc('projectMetrics', { projectId }), capacity.usage),
+          projectId => rpc('projectMetrics', { projectId }), capacity.usage, mediaOrigin),
         '/internal/health': { GET: () => new Response(null, { status: 204 }) },
         '/internal/edge-delivery': {
           POST: async request => {

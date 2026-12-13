@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "rsbuild dev",
     "build": "rsbuild build",
+    "build:production": "bun --no-env-file scripts/build-production.ts",
+    "media:production": "bun --no-env-file media/container.ts --production",
     "preview": "rsbuild preview",
     "spike:server": "bun spike/server.ts",
     "media:server": "bun media/container.ts",
@@ -14,7 +16,7 @@
     "check": "bun run typecheck && tsc -p convex/tsconfig.json --noEmit && tsc -p infra/tsconfig.json --noEmit && bun run build",
     "test:convex": "vitest run",
     "test:docs": "bun test ./scripts/docs.test.ts",
-    "test:media": "bun test ./media/runtime.test.ts ./media/playback-monitor.test.ts ./media/queue.test.ts",
+    "test:media": "bun test ./media/runtime.test.ts ./media/playback-monitor.test.ts ./media/queue.test.ts ./media/isolation.test.ts",
     "pilot:smoke": "bun scripts/pilot-smoke.ts",
     "pilot:playback": "node scripts/pilot-playback.mjs",
     "pilot:timing": "bun scripts/pilot-timing.ts",

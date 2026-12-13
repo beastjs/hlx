@@ -1,7 +1,10 @@
+import { backendMatches } from '../media/deployment'
 import type { AuthConfig } from 'convex/server'
 import { firebaseIssuer } from './identity'
 
 const projectId = process.env.FIREBASE_PROJECT_ID?.trim()
+
+if (!backendMatches(process.env)) throw new Error('Firebase and Convex must match the approved deployment.')
 
 export default {
   providers: projectId

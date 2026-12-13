@@ -1,4 +1,5 @@
 import type { BunRequest } from 'bun'
+import { acceptsEdgeOrigin } from './edge-headers'
 import { keyPrefix, type MediaStore } from './store'
 import type { MediaPlayback } from './playback'
 import { acceptsUploadSize, type R2Ingest } from './r2-ingest'
@@ -32,7 +33,7 @@ function validateId(id: string) {
 
 export function createMediaRoutes(store: MediaStore, identifyDashboard: IdentifyDashboard, appOrigin: string,
   ingest: R2Ingest, playback: MediaPlayback, readMetrics: (projectId: string) => Promise<unknown>,
-  readLimits: ProjectCapacity['usage']) {
+  readLimits: ProjectCapacity['usage'], mediaOrigin: string) {
   async function project(request: Request, ownerOnly = false) {
     const token = /^Bearer ([^\s,]+)$/i.exec(request.headers.get('Authorization') ?? '')?.[1]
     if (!token) throw new RequestError(401, 'A bearer token is required.')
@@ -58,6 +59,7 @@ export function createMediaRoutes(store: MediaStore, identifyDashboard: Identify
 
   function route<T extends Request>(handler: (request: T) => Response | Promise<Response>) {
     return async (request: T) => {
+      if (!acceptsEdgeOrigin(request, mediaOrigin)) return errorResponse(403, 'Unexpected media origin.')
       const origin = request.headers.get('Origin')
       let response: Response
       try {

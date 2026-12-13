@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
+import { acceptsEdgeOrigin } from './edge-headers'
 import type { R2Storage } from './r2'
 import type { MediaStore } from './store'
 import { mediaContentType } from './worker'
@@ -41,6 +42,7 @@ export function createPlayback(store: MediaStore, storage: Pick<R2Storage, 'read
     },
 
     async media(request: Request) {
+      if (!acceptsEdgeOrigin(request, config.mediaOrigin)) return new Response(null, { status: 403 })
       const [, media, access, id, ...parts] = new URL(request.url).pathname.split('/')
       if (request.method !== 'GET' || media !== 'media' || !id || !uuidPattern.test(id)) {
         return new Response(null, { status: 404 })

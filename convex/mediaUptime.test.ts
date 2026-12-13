@@ -13,6 +13,7 @@ const relay = 'https://relay.example.invalid/uptime?stage=1'
 const relayToken = 'test-only-relay-token'
 
 beforeEach(() => {
+  vi.stubEnv('CONVEX_CLOUD_URL', 'https://wooden-sockeye-108.convex.cloud')
   vi.stubEnv('HLX_STAGING_UPTIME_ALERT_URL', undefined)
   vi.stubEnv('HLX_STAGING_UPTIME_ALERT_TOKEN', undefined)
 })
@@ -29,6 +30,17 @@ test('the five-minute uptime cron preserves the one-minute alert scan', () => {
     'Scan for media alerts': { name: 'mediaAlerts:scan', schedule: { type: 'interval', minutes: 1 } },
     'Verify staging uptime': { name: 'mediaUptime:check', args: [{}], schedule: { type: 'interval', minutes: 5 } },
   })
+})
+
+test('a copied staging flag cannot probe or send alerts on another deployment', async () => {
+  const t = convexTest(schema, modules)
+  vi.stubEnv('CONVEX_CLOUD_URL', 'https://other-123.convex.cloud')
+  vi.stubEnv('HLX_STAGING_UPTIME_ENABLED', 'true')
+  const send = vi.fn()
+  vi.stubGlobal('fetch', send)
+  expect(await t.action(internal.mediaUptime.check, {})).toBeNull()
+  await expect(t.action(internal.mediaUptime.testAlert, {})).rejects.toThrow('disabled')
+  expect(send).not.toHaveBeenCalled()
 })
 
 test('the probes are disabled unless the staging flag is exactly true', async () => {

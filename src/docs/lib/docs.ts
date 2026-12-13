@@ -19,7 +19,8 @@ export type DocPage = {
   sections: DocSection[]
 }
 
-const origin = 'https://hlx-media-staging.phtn458.workers.dev'
+const configuredOrigin = import.meta.env.PUBLIC_HLX_MEDIA_ORIGIN?.trim()
+const origin = configuredOrigin ? new URL(configuredOrigin).origin : 'https://media.invalid'
 const shell = (code: string) => ({ language: 'bash', filename: 'Terminal', code })
 const json = (data: object) => ({ language: 'json', filename: 'Response', code: JSON.stringify(data, null, 2) })
 const link = (slug: string, label: string) => ({ label, href: '/docs/' + slug })
@@ -51,7 +52,7 @@ export const pages: DocPage[] = [
     description: 'Use Bun and a project key to upload a short MP4 and play it from another website.',
     sections: [
       { id: 'requirements', title: '1. Prepare a test video', paragraphs: ['Use Bun 1.4 or later, curl and a video you can share publicly. Save it as `clip.mp4` in a new folder. Choose a non-empty MP4 up to 2,000,000,000 bytes and 30 minutes.'], link: { label: 'Install Bun ↗', href: 'https://bun.sh/' } },
-      { id: 'key', title: '2. Check your key', paragraphs: ['Ask the owner for a staging API key or create one in the dashboard under API keys. Paste this block into Bash or Zsh, then enter the key at the hidden prompt. Use the same terminal for later steps. Expect HTTP 200 and the project limits.'],
+      { id: 'key', title: '2. Check your key', paragraphs: ['Ask the owner for an API key for this environment or create one in the dashboard under API keys. Paste this block into Bash or Zsh, then enter the key at the hidden prompt. Use the same terminal for later steps. Expect HTTP 200 and the project limits.'],
         code: shell("{\n  export HLX_MEDIA_ORIGIN=" + origin + "\n  printf 'Project key (hidden) '\n  read -rs HLX_API_KEY\n  export HLX_API_KEY\n  echo\n  " + checkKey.code + '\n}'),
         note: { title: 'Keep the key on your server', body: 'The key can publish and delete videos. Never put it in frontend JavaScript, an iframe, a public repository or a URL.', tone: 'warning' } },
       { id: 'download', title: '3. Download the uploader', paragraphs: ['Save the linked file next to `clip.mp4`. It uses Bun’s built-in APIs. You can inspect the complete source under Examples.'], link: download('hlx-upload.mjs') },
@@ -76,7 +77,7 @@ export const pages: DocPage[] = [
   },
   {
     slug: 'api', group: 'API reference', title: 'Endpoints',
-    description: 'Send HTTPS requests to the staging media API. All paths below are relative to the media origin.',
+    description: 'Send HTTPS requests to the media API. All paths below are relative to the media origin.',
     sections: [
       { id: 'base-url', title: 'Base URL', code: shell('export HLX_MEDIA_ORIGIN=' + origin), paragraphs: ['Use your project key from a server or terminal. Requests with a browser Origin outside the HLX dashboard can return 403. All examples use the shell variables from Quick start.'], link: link('authentication','Authentication and permissions →') },
       { id: 'management', title: 'Video management', table: { headers: ['Method and path', 'Success'], rows: [
@@ -195,7 +196,7 @@ export const pages: DocPage[] = [
     slug: 'uploader', group: 'Examples', title: 'Upload script',
     description: 'Run a complete Bun uploader with bounded part retries, status polling and optional public playback.',
     sections: [
-      { id: 'run', title: 'Run locally', paragraphs: ['Set `HLX_API_KEY` in your environment. The script uses staging by default. Set `HLX_MEDIA_ORIGIN` only to an HLX API origin you trust. Omit `--publish` for a private upload.'], code: shell('bun hlx-upload.mjs ./clip.mp4 --publish'), link: download('hlx-upload.mjs') },
+      { id: 'run', title: 'Run locally', paragraphs: ['Set both `HLX_API_KEY` and `HLX_MEDIA_ORIGIN` as shown in Quick start. Use a key issued for that origin. Omit `--publish` for a private upload.'], code: shell('bun hlx-upload.mjs ./clip.mp4 --publish'), link: download('hlx-upload.mjs') },
       { id: 'source', title: 'Source code', code: { filename: 'hlx-upload.mjs', language: 'javascript', code: upload.trimEnd() } },
       { id: 'result', title: 'Use the result', paragraphs: ['The asset ID goes to standard error, so you can redirect standard output to a new HTML file for a public embed. If the script times out, look up the asset before starting a new upload.'], link: link('embeds','Embed the player →') },
     ],

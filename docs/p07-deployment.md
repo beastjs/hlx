@@ -2,6 +2,8 @@
 
 The default Wrangler target is `hlx`. On the selected account, that maps to `https://hlx.phtn458.workers.dev`. Wrangler also has named `staging` and `production` environments for the `hlx-staging` and `hlx-production` Worker names. Each Worker name gets its own `workers.dev` hostname. [Cloudflare workers.dev routing](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/)
 
+The [production isolation guide](production-isolation.md) covers the separate `dist-production/` build and production media Worker. The production targets are reserved for future provisioning. The commands below use the beta dashboard.
+
 ## Build and verify
 
 Set `PUBLIC_CONVEX_URL`, `PUBLIC_HLX_MEDIA_ORIGIN`, and the Firebase `PUBLIC_FIREBASE_*` web configuration at build time. `PUBLIC_HLX_MEDIA_ORIGIN` is the HTTPS origin of the deployed Bun media API and can be separate from the Cloudflare dashboard. Match the Firebase project and Convex deployment to the same environment. Configure the API's `HLX_APP_ORIGIN` and Firebase authorized domains for the dashboard's actual hostname.

@@ -1,3 +1,14 @@
+import { production } from './deployment'
+
+export const edgeOriginHeader = 'HLX-Media-Origin'
+
+// Detect a tunnel routed to the wrong service. This is a routing check only.
+// Older staging Workers and local clients may omit the marker during rollout.
+export function acceptsEdgeOrigin(request: Request, mediaOrigin: string) {
+  const forwarded = request.headers.get(edgeOriginHeader)
+  return forwarded === mediaOrigin || (forwarded === null && mediaOrigin !== production.media)
+}
+
 export const edgeTokenHeader = 'HLX-Edge-Metadata-Token'
 
 export function matchesToken(supplied: string | null, token?: string) {

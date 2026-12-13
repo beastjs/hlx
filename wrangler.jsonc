@@ -10,6 +10,10 @@
   },
   "env": {
     "staging": { "name": "hlx-staging" },
-    "production": { "name": "hlx-production" }
+    "production": {
+      "name": "hlx-production",
+      "preview_urls": false,
+      "assets": { "directory": "./dist-production", "not_found_handling": "single-page-application" }
+    }
   }
 }

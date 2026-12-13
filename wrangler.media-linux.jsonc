@@ -5,5 +5,16 @@
   "compatibility_date": "2026-12-10",
   "main": "./infra/media-tunnel-worker.ts",
   "workers_dev": true,
-  "vars": { "HLX_DASHBOARD_ORIGIN": "https://hlx.phtn458.workers.dev" }
+  "vars": { "HLX_DASHBOARD_ORIGIN": "https://hlx.phtn458.workers.dev" },
+  "env": {
+    "production": {
+      "name": "hlx-media-production",
+      "preview_urls": false,
+      "vars": {
+        "HLX_ENVIRONMENT": "production",
+        "HLX_DASHBOARD_ORIGIN": "https://hlx-production.phtn458.workers.dev",
+        "HLX_MEDIA_UPSTREAM": "https://hlx-origin-production.livesnapsnow.com"
+      }
+    }
+  }
 }

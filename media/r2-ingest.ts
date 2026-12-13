@@ -1,3 +1,4 @@
+import { production } from './deployment'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { digest, type ConvexMediaStore } from './convex-store'
 import type { R2Storage } from './r2'
@@ -17,6 +18,7 @@ function progress(offset: number) {
 export function createR2Ingest(store: ConvexMediaStore, storage: Pick<R2Storage,
   'createMultipart' | 'uploadPart' | 'completeMultipart' | 'abortMultipart' | 'head' | 'delete'>,
   bucket: string, mediaOrigin: string, capacity: ProjectCapacity) {
+  const uploadHash = (token: string) => digest(mediaOrigin === production.media ? 'production:upload:' + token : token)
   return {
     async createUpload(projectId: string, sizeBytes: number) {
       const assetId = randomUUID()
@@ -25,7 +27,7 @@ export function createR2Ingest(store: ConvexMediaStore, storage: Pick<R2Storage,
       const objectKey = `projects/${projectId}/uploads/${uploadId}/source.mp4`
       const multipartId = await storage.createMultipart(bucket, objectKey)
       try {
-        const input = { projectId, assetId, uploadId, bucket, objectKey, sizeBytes, multipartId, tokenHash: digest(uploadToken) }
+        const input = { projectId, assetId, uploadId, bucket, objectKey, sizeBytes, multipartId, tokenHash: uploadHash(uploadToken) }
         const result = await capacity.reserve(projectId, reading => store.createMultipartUpload({ ...input, ...reading }))
         if (result.kind === 'upload_limit') {
           throw new UploadQuotaError(429, 'This project reached its hourly upload limit.', result.resetAt)
@@ -44,7 +46,7 @@ export function createR2Ingest(store: ConvexMediaStore, storage: Pick<R2Storage,
     async receivePart(request: Request, uploadId: string) {
       const token = /^Bearer ([\w-]{43})$/i.exec(request.headers.get('Authorization') ?? '')?.[1]
       if (!token) return new Response(null, { status: 401 })
-      const tokenHash = digest(token)
+      const tokenHash = uploadHash(token)
       const upload = await store.getUpload(uploadId, tokenHash)
       if (!upload) return new Response(null, { status: 404 })
       if (upload.completed) return new Response(null, { status: 201 })

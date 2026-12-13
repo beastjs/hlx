@@ -1,0 +1,122 @@
+import { expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { createConvexStore, digest, type MediaRpc } from './convex-store'
+import { backendMatches, checkBackend, edgeMatches, production, productionReady, staging } from './deployment'
+import { acceptsEdgeOrigin, edgeOriginHeader } from './edge-headers'
+import { checkDashboard, checkRunner } from './preflight'
+import { createR2 } from './r2'
+import { createR2Ingest } from './r2-ingest'
+import { createProjectCapacity } from './quota'
+
+const target = {
+  ...production, convex: 'prod-fixture-123', firebase: 'firebase-fixture', firebaseAppId: '1:123:web:abc',
+  firebaseWebKeySha256: digest('web-fixture'), r2AccessIdSha256: digest('access-fixture'),
+}
+const dashboard = {
+  PUBLIC_HLX_MEDIA_ORIGIN: target.media, PUBLIC_CONVEX_URL: 'https://prod-fixture-123.convex.cloud',
+  PUBLIC_FIREBASE_PROJECT_ID: target.firebase, PUBLIC_FIREBASE_APP_ID: target.firebaseAppId,
+  PUBLIC_FIREBASE_AUTH_DOMAIN: 'firebase-fixture.firebaseapp.com', PUBLIC_FIREBASE_API_KEY: 'web-fixture',
+  PUBLIC_FIREBASE_STORAGE_BUCKET: 'firebase-fixture.firebasestorage.app', PUBLIC_FIREBASE_MESSAGING_SENDER_ID: '123',
+}
+const runner = {
+  HLX_ENVIRONMENT: 'production', FIREBASE_PROJECT_ID: target.firebase, CONVEX_URL: dashboard.PUBLIC_CONVEX_URL,
+  CONVEX_SITE_URL: 'https://prod-fixture-123.convex.site', HLX_APP_ORIGIN: target.app,
+  HLX_MEDIA_PUBLIC_ORIGIN: target.media, HLX_MEDIA_HOST: '127.0.0.1', HLX_MEDIA_PORT: '3051',
+  HLX_SOURCE_BUCKET: target.originals, HLX_OUTPUT_BUCKET: target.renditions, HLX_R2_ENDPOINT: target.endpoint,
+  HLX_R2_ACCESS_KEY_ID: 'access-fixture', HLX_R2_SECRET_ACCESS_KEY: 'fixture-secret',
+  HLX_MEDIA_SERVICE_TOKEN: 'prod_service_' + 'a'.repeat(64),
+  HLX_EDGE_METADATA_TOKEN: 'prod_edge_' + 'b'.repeat(64),
+  HLX_PLAYBACK_SECRET: 'prod_playback_' + 'c'.repeat(64),
+}
+
+test('the production dashboard, tunnel and runner must agree on the environment', () => {
+  const config = (file: string) => JSON.parse(readFileSync(file, 'utf8'))
+  const app = config('wrangler.jsonc')
+  const edge = config('wrangler.media-linux.jsonc')
+  expect(app.env.production.assets.directory).toBe('./dist-production')
+  expect(app.assets.directory).toBe('./dist')
+  expect(new URL(target.app).hostname.split('.')[0]).toBe(app.env.production.name)
+  expect(new URL(target.media).hostname.split('.')[0]).toBe(edge.env.production.name)
+  const bindings = { ...edge.env.production.vars, HLX_EDGE_METADATA_TOKEN: runner.HLX_EDGE_METADATA_TOKEN }
+  expect(edgeMatches(target.media, bindings, target)).toBe(true)
+  expect(edgeMatches(target.media, edge.vars, target)).toBe(false)
+  expect(edgeMatches(staging.media, bindings, target)).toBe(false)
+  for (const value of [staging.upstream, target.upstream + '/other', 'http://127.0.0.1:3050']) {
+    expect(edgeMatches(target.media, { ...bindings, HLX_MEDIA_UPSTREAM: value }, target)).toBe(false)
+  }
+  expect(edgeMatches(target.media, { ...bindings, HLX_EDGE_METADATA_TOKEN: 'staging' }, target)).toBe(false)
+  expect(edgeMatches(staging.media, { ...edge.vars, HLX_MEDIA_UPSTREAM: staging.upstream }, target)).toBe(true)
+})
+
+test('missing or mixed production settings fail before runner or dashboard startup', () => {
+  expect(productionReady({ ...target, convex: '' })).toBe(false)
+  expect(productionReady({ ...target, convex: staging.convex })).toBe(false)
+  expect(productionReady({ ...target, firebase: staging.firebase })).toBe(false)
+  expect(() => checkDashboard(dashboard, target)).not.toThrow()
+  expect(() => checkRunner(runner, true, target)).not.toThrow()
+  for (const name of Object.keys(dashboard)) {
+    expect(() => checkDashboard({ ...dashboard, [name]: 'staging' }, target)).toThrow(name)
+  }
+  for (const name of Object.keys(runner)) {
+    expect(() => checkRunner({ ...runner, [name]: '' }, true, target)).toThrow(name)
+  }
+  expect(() => checkRunner(runner, false, target)).toThrow()
+  expect(() => checkRunner({ ...runner, HLX_SOURCE_BUCKET: 'hlx-staging-originals' }, true, target)).toThrow()
+  expect(() => checkRunner({ ...runner, HLX_R2_ACCESS_KEY_ID: 'wrong' }, true, target)).toThrow()
+  expect(() => checkRunner({ ...runner, FIREBASE_AUTH_EMULATOR_HOST: 'localhost' }, true, target)).toThrow()
+  expect(() => checkRunner({ ...runner, HLX_MEDIA_SERVICE_TOKEN: runner.HLX_PLAYBACK_SECRET }, true, target)).toThrow()
+})
+
+test('a copied service credential or Firebase binding cannot enable production RPC on another deployment', () => {
+  const backend = { ...runner, CONVEX_CLOUD_URL: runner.CONVEX_URL }
+  const other = { ...backend, CONVEX_CLOUD_URL: 'https://' + staging.convex + '.convex.cloud' }
+  expect(checkBackend(backend, target)).toBe(true)
+  expect(checkBackend({ ...backend, HLX_MEDIA_SERVICE_TOKEN: 'd'.repeat(64) }, target)).toBe(false)
+  expect(backendMatches({ ...backend, FIREBASE_PROJECT_ID: staging.firebase }, target)).toBe(false)
+  expect(backendMatches(other, target)).toBe(false)
+  expect(checkBackend({ ...other, FIREBASE_PROJECT_ID: staging.firebase }, target)).toBe(false)
+})
+
+test('an edge routed to the other runner is refused before media access', () => {
+  const from = (origin: string) => new Request('https://runner.invalid', { headers: { [edgeOriginHeader]: origin } })
+  expect(acceptsEdgeOrigin(from(staging.media), target.media)).toBe(false)
+  expect(acceptsEdgeOrigin(from(target.media), staging.media)).toBe(false)
+  expect(acceptsEdgeOrigin(from(target.media), target.media)).toBe(true)
+  expect(acceptsEdgeOrigin(new Request('https://runner.invalid'), target.media)).toBe(false)
+})
+
+test('restored staging jobs cannot read, delete or abort uploads in staging buckets', async () => {
+  const storage = createR2('http://127.0.0.1:1', 'fixture', 'fixture', [target.originals, target.renditions])
+  const bucket = 'hlx-staging-originals'
+  for (const operation of [
+    () => storage.read(bucket, 'key'), () => storage.delete(bucket, 'key', 'etag'),
+    () => storage.abortMultipart(bucket, 'key', 'multipart'), () => storage.list('hlx-staging-renditions', 'projects/'),
+    () => storage.write('hlx-staging-renditions', 'key', new Blob(), 'video/mp4'),
+  ]) await expect(operation()).rejects.toThrow('storage scope')
+})
+
+test('copied staging key and upload rows cannot authorize production requests', async () => {
+  const hashes = new Set<string>()
+  const rpc = (async (op, { tokenHash }: { tokenHash: string }) => {
+    if (op === 'issueKey') hashes.add(tokenHash)
+    else if (op === 'resolveKey') return hashes.has(tokenHash) ? 'project' : null
+    else if (op === 'getUpload') return hashes.has(tokenHash) ? { completed: true } : null
+    else throw new Error('Unexpected operation')
+  }) as MediaRpc
+  const beta = createConvexStore(rpc, staging.app)
+  const prod = createConvexStore(rpc, target.app)
+  const betaKey = await beta.issueKey('project')
+  const prodKey = await prod.issueKey('project')
+  expect(hashes.has(digest(betaKey.token))).toBe(true)
+  expect(await prod.resolveKey(betaKey.token)).toBeNull()
+  expect(await beta.resolveKey(prodKey.token)).toBeNull()
+  expect(await prod.resolveKey(prodKey.token)).toBe('project')
+  const token = 'x'.repeat(43)
+  hashes.add(digest(token))
+  const request = new Request('https://fixture.invalid', { headers: { Authorization: 'Bearer ' + token } })
+  const storage = createR2('http://127.0.0.1:1', 'fixture', 'fixture', [target.originals])
+  const capacity = createProjectCapacity(rpc, storage, [])
+  const ingest = (origin: string) => createR2Ingest(prod, storage, target.originals, origin, capacity)
+  expect((await ingest(staging.media).receivePart(request, 'upload')).status).toBe(201)
+  expect((await ingest(target.media).receivePart(request, 'upload')).status).toBe(404)
+})

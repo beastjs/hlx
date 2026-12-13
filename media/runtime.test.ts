@@ -98,9 +98,26 @@ function testRoutes(rpc: MediaRpc) {
   const ingest = createR2Ingest(store, storage, 'source', mediaOrigin, capacity)
   const playback = createPlayback(store, storage, { bucket: 'output', mediaOrigin, secret: 'local-only-playback-secret-32-bytes' })
   const routes = createMediaRoutes(store, async token => ({ kind: 'member', projectId: 'project-a', role: token === 'owner' ? 'owner' : 'member' }),
-    origin, ingest, playback, async () => ({}), capacity.usage)
+    origin, ingest, playback, async () => ({}), capacity.usage, mediaOrigin)
   return { routes, writes }
 }
+
+test('misrouted uploads are rejected before any credential lookup or storage write', async () => {
+  const calls: string[] = []
+  const { routes, writes } = testRoutes((async (op: string) => { calls.push(op) }) as MediaRpc)
+  const server = Bun.serve({ hostname: '127.0.0.1', port: 0, routes })
+  try {
+    const response = await fetch(new URL('/v1/uploads', server.url), {
+      method: 'POST', headers: { 'HLX-Media-Origin': 'https://another.invalid', Authorization: 'Bearer hlx_fixture' },
+      body: JSON.stringify({ sizeBytes: 100 }),
+    })
+    expect(response.status).toBe(403)
+    expect(calls).toEqual([])
+    expect(writes).toEqual([])
+  } finally {
+    await server.stop(true)
+  }
+})
 
 test('only dashboard owners can issue or revoke keys and the store receives only the token hash', async () => {
   const calls: object[] = []

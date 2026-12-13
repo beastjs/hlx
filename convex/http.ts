@@ -1,3 +1,4 @@
+import { checkBackend } from '../media/deployment'
 import { httpRouter } from 'convex/server'
 import { internal } from './_generated/api'
 import type { Id } from './_generated/dataModel'
@@ -54,7 +55,7 @@ http.route({
   method: 'POST',
   handler: httpAction(async (ctx, request) => {
     const configured = process.env.HLX_MEDIA_SERVICE_TOKEN
-    if (!configured || configured.length < 32) return reply({ error: 'Media storage is not configured.' }, 503)
+    if (!checkBackend(process.env) || !configured || configured.length < 32) return reply({ error: 'Media storage is not configured.' }, 503)
     const supplied = /^Bearer ([^\s,]+)$/i.exec(request.headers.get('Authorization') ?? '')?.[1]
     if (!supplied || !matchesToken(supplied, configured)) return reply({ error: 'Invalid service credential.' }, 401)
 

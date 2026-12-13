@@ -127,7 +127,7 @@ export function projectClient(user: User, projectId: Project['projectId']) {
     const headers = new Headers(options.headers)
     async function send(forceRefresh = false) {
       headers.set('Authorization', `Bearer ${await user.getIdToken(forceRefresh)}`)
-      return fetch(url, { ...options, headers })
+      return fetch(url, { ...options, headers, redirect: 'error' })
     }
     let response = await send()
     if (response.status === 401 && !options.signal?.aborted) response = await send(true)
@@ -142,6 +142,7 @@ export function projectClient(user: User, projectId: Project['projectId']) {
       const upload = await request<{ assetId: string; uploadUrl: string; uploadToken?: string }>('/v1/uploads', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sizeBytes: input.size }),
       })
+      if (new URL(upload.uploadUrl).origin !== mediaUrl('/').origin) throw new Error('Unexpected upload origin.')
       await uploadFile(input, upload.uploadUrl, callbacks, upload.uploadToken)
       return upload.assetId
     },

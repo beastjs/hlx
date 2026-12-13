@@ -26,6 +26,15 @@ test('the example receiver authenticates raw bytes and deduplicates across resta
   }
 })
 
+test('the uploader never defaults a project key to staging', async () => {
+  const child = Bun.spawn([process.execPath, '--no-env-file', 'public/examples/hlx-upload.mjs', 'package.json'], {
+    env: { HLX_API_KEY: 'fixture' }, stdout: 'ignore', stderr: 'pipe',
+  })
+  const message = await new Response(child.stderr).text()
+  expect(await child.exited).not.toBe(0)
+  expect(message).toContain('Set HLX_API_KEY and HLX_MEDIA_ORIGIN')
+})
+
 test('uploader keeps parts scoped, advances on 308 and publishes only on request', async () => {
   const origin = 'https://media.invalid'
   const oldKey = process.env.HLX_API_KEY

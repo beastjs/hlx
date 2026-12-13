@@ -1,3 +1,4 @@
+import { production } from './deployment'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import type { JobStore, MediaJob } from './jobs'
 import type { OutputQuotaDecision, QuotaReading, UploadQuotaDecision } from './quota'
@@ -26,6 +27,9 @@ export function createMediaRpc(site: string, token: string) {
 export type MediaRpc = ReturnType<typeof createMediaRpc>
 
 export function createConvexStore(rpc: MediaRpc, appOrigin: string) {
+  // Preserve beta hashes. A staging key row copied during a restore must
+  // never grant access to a production project.
+  const keyHash = (token: string) => digest(appOrigin === production.app ? 'production:key:' + token : token)
   function asset(row: StoredAsset): Asset {
     return { ...row, createdAt: new Date(row.createdAt), embedUrl: row.playbackId ? new URL(`/embed/${row.playbackId}`, appOrigin).href : null }
   }
@@ -34,11 +38,11 @@ export function createConvexStore(rpc: MediaRpc, appOrigin: string) {
     privateOutput: (assetId, projectId) => rpc('privateOutput', { assetId, projectId }),
     publicOutput: playbackId => rpc('publicOutput', { playbackId }),
     recordPlayback: (projectId, bytes, errors, cacheBytes) => rpc('recordPlayback', { projectId, bytes, errors, cacheBytes }),
-    resolveKey: token => rpc('resolveKey', { tokenHash: digest(token) }),
+    resolveKey: token => rpc('resolveKey', { tokenHash: keyHash(token) }),
     async issueKey(projectId) {
       const id = randomUUID()
       const token = `hlx_${randomBytes(32).toString('base64url')}`
-      await rpc('issueKey', { projectId, keyId: id, tokenHash: digest(token) })
+      await rpc('issueKey', { projectId, keyId: id, tokenHash: keyHash(token) })
       return { id, token }
     },
     revokeKey: (projectId, keyId) => rpc('revokeKey', { projectId, keyId }),

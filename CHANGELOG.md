@@ -4,6 +4,7 @@ All notable changes to `hlx` will be recorded here.
 
 ## [Unreleased]
 
+- Separate production dashboard builds and media routing from staging. Check deployment settings before startup, restrict R2 bucket access and require an explicit media origin in the downloadable uploader.
 - Run up to two video encodes alongside one cleanup job. Limit each job to eight concurrent HLS writes or deletes and wait for outstanding requests before settling quota.
 - Fix Chrome playback stopping just before the end of a video. Load the Video.js HLS.js adapter when opening a preview or embed. Count public playback failures and prolonged stalls in project metrics.
 - Add staging checks for upload queue time, readiness, cleanup delay and Chrome playback completion. Record the two-project capacity results and invitation criteria.

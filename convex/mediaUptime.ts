@@ -1,19 +1,26 @@
 'use node'
 
+import { staging } from '../media/deployment'
 import { v } from 'convex/values'
 import { internal } from './_generated/api'
 import { internalAction, type ActionCtx } from './_generated/server'
 
+function stagingEnabled() {
+  return process.env.HLX_STAGING_UPTIME_ENABLED === 'true' &&
+    process.env.CONVEX_CLOUD_URL === 'https://' + staging.convex + '.convex.cloud' &&
+    process.env.HLX_ENVIRONMENT !== 'production'
+}
+
 const probes = [
   {
     name: 'origin',
-    url: 'https://hlx-origin-staging.livesnapsnow.com/internal/health',
+    url: staging.upstream + '/internal/health',
     status: 204,
     failure: 'origin health did not return HTTP 204',
   },
   {
     name: 'media',
-    url: 'https://hlx-media-staging.phtn458.workers.dev/v1/limits',
+    url: staging.media + '/v1/limits',
     status: 401,
     error: 'A bearer token is required.',
     failure: 'media limits did not return HTTP 401 with the missing bearer token error',
@@ -114,7 +121,7 @@ export const check = internalAction({
   args: {},
   returns: v.null(),
   handler: async ctx => {
-    if (process.env.HLX_STAGING_UPTIME_ENABLED !== 'true') return null
+    if (!stagingEnabled()) return null
 
     const checkedAt = Date.now()
     const results = await Promise.all(probes.map(async probe => ({ probe, ok: await checkProbe(probe) })))
@@ -142,7 +149,7 @@ export const testAlert = internalAction({
   args: {},
   returns: v.object({ messageId: v.string() }),
   handler: async () => {
-    if (process.env.HLX_STAGING_UPTIME_ENABLED !== 'true') throw new Error('Staging uptime checks are disabled.')
+    if (!stagingEnabled()) throw new Error('Staging uptime checks are disabled.')
     const configuration = alertConfig()
     if (!configuration) throw new Error('Staging uptime notifications are not configured.')
     return deliver(configuration, { failed: ['origin'], checkedAt: Date.now(), test: true })

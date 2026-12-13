@@ -4,6 +4,7 @@
 .wrangler
 node_modules
 dist
+dist-production
 .env
 .env.*
 .dev.vars

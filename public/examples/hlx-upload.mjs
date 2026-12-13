@@ -1,5 +1,5 @@
 // bun hlx-upload.mjs ./clip.mp4 [--publish]
-const origin = process.env.HLX_MEDIA_ORIGIN || 'https://hlx-media-staging.phtn458.workers.dev'
+const origin = process.env.HLX_MEDIA_ORIGIN
 const key = process.env.HLX_API_KEY
 const partSize = 8 * 1024 * 1024
 
@@ -51,7 +51,9 @@ async function sendPart(url, token, file, start, end) {
 }
 
 export async function upload(file, publish = false) {
-  if (!key || new URL(origin).protocol !== 'https:') throw new Error('Set HLX_API_KEY and use an HTTPS media origin.')
+  if (!key || !origin || !origin.startsWith('https://') || new URL(origin).origin !== origin) {
+    throw new Error('Set HLX_API_KEY and HLX_MEDIA_ORIGIN to the key and HTTPS origin for the same environment.')
+  }
   if (!file.size || file.size > 2_000_000_000) throw new Error('Choose a non-empty MP4 up to 2 GB.')
   const { assetId, uploadUrl, uploadToken } = await request('/v1/uploads', 'POST', { sizeBytes: file.size })
   console.error('Asset', assetId)

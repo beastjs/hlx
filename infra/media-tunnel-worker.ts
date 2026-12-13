@@ -1,7 +1,8 @@
+import { edgeMatches } from '../media/deployment'
 import { serveMediaEdge } from './media-edge'
-import { edgeTokenHeader } from '../media/edge-headers'
+import { edgeOriginHeader, edgeTokenHeader } from '../media/edge-headers'
 
-type Env = { HLX_MEDIA_UPSTREAM?: string; HLX_DASHBOARD_ORIGIN?: string; HLX_EDGE_METADATA_TOKEN?: string }
+type Env = { HLX_ENVIRONMENT?: string; HLX_MEDIA_UPSTREAM?: string; HLX_DASHBOARD_ORIGIN?: string; HLX_EDGE_METADATA_TOKEN?: string }
 
 function runnerOrigin(value: string | undefined) {
   if (!value) return undefined
@@ -50,6 +51,7 @@ async function recordCacheDelivery(upstream: URL, token: string, playbackId: str
 
 export default {
   fetch(request, env, ctx) {
+    if (!edgeMatches(new URL(request.url).origin, env)) return runnerUnavailable(request, undefined)
     const upstream = runnerOrigin(env.HLX_MEDIA_UPSTREAM)
     const token = env.HLX_EDGE_METADATA_TOKEN
 
@@ -61,6 +63,7 @@ export default {
         target.pathname = path.pathname
         target.search = path.search
         const forwarded = new Request(target, incoming)
+        forwarded.headers.set(edgeOriginHeader, path.origin)
         // Resumable uploads return 308 to report the accepted byte range.
         const response = await fetch(forwarded, { redirect: 'manual' })
         if (response.status === 502 || response.status === 530) {
