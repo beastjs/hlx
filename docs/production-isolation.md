@@ -1,6 +1,6 @@
 # Production isolation
 
-**December 14, 2026 · Production media storage verified.** The default production deployment for `re-up/hlx` is [`wry-hamster-217`](https://dashboard.convex.dev/d/wry-hamster-217). The production dashboard build and both Worker dry runs passed. The backend, runner and public routes still need deployment and live verification. Keep all beta accounts, videos, API keys and embed URLs on staging.
+**December 14, 2026 · Production media storage verified.** The default production deployment for `re-up/hlx` is [`wry-hamster-217`](https://dashboard.convex.dev/d/wry-hamster-217). The production dashboard build and both Worker dry runs passed. The production backend is deployed. The runner and public routes still need live verification. Keep all beta accounts, videos, API keys and embed URLs on staging.
 
 ## Inventory
 
@@ -64,14 +64,14 @@ On December 13, `bash scripts/verify-production-units.sh` passed on Linux with s
 
 ## Convex deployment selection
 
-The Convex CLI confirmed that `wry-hamster-217` belongs to team `re-up`, project `hlx`, and that `convex dashboard --no-open --prod` resolves to that deployment. The existing deployment was reused. No functions, settings or data were pushed during verification. Keep `.env.local` on personal dev `next-goldfish-589`.
+The Convex CLI confirmed that `wry-hamster-217` belongs to team `re-up`, project `hlx`, and that `convex dashboard --no-open --prod` resolves to that deployment. The existing deployment was reused. The initial selection check left functions, settings and data unchanged. Keep `.env.local` on personal dev `next-goldfish-589`.
 
 | Setting | Production value |
 | --- | --- |
 | Dashboard `PUBLIC_CONVEX_URL` and runner `CONVEX_URL` | `https://wry-hamster-217.convex.cloud` |
 | Runner `CONVEX_SITE_URL` for HTTP actions | `https://wry-hamster-217.convex.site` |
 
-Both hosts passed TLS verification. The cloud root returned HTTP 200 and the HTTP actions root returned 404. Application requests still need verification after deploying HLX functions.
+On December 14, 2026, the dry run for revision `70546b0` passed schema validation with no index removals. Convex deployed the HLX functions and added 39 indexes on `wry-hamster-217`. A read-only `hasPending` request to `/media/store` returned 401 without a credential and with an invalid credential. The production service token returned 200 and confirmed the queue was empty. No staging data was imported. Staging probes remain gated on deployment identity and explicit staging settings.
 
 The [isolation tests](../media/isolation.test.ts) cover the interval between reserving Convex and configuring Firebase and R2. Both production URLs are reserved immediately. The staging runner rejects either one, and the production backend, dashboard and runner remain disabled while other provider settings are missing.
 
