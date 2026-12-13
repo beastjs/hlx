@@ -44,6 +44,12 @@ Run `bun run production:verify-r2` from the operator machine to repeat the denie
 
 The new pair has not been installed on Linux. Supply it only to the production runner through the root-owned file below. The [runner checks](../media/preflight.ts) reject the pinned access ID in staging and require it in production.
 
+## Production secrets
+
+On December 14, 2026, the previously empty Convex production environment on `wry-hamster-217` received exactly `FIREBASE_PROJECT_ID=hlx-production-phtn`, `HLX_ENVIRONMENT=production` and `HLX_MEDIA_SERVICE_TOKEN`. All three were read back and compared privately with the runner configuration. No monitoring or staging variables were added.
+
+The operator copy of the complete [runner template](../infra/production-media.env.example) lives outside the checkout at `~/.config/hlx/production-media.env` (0600). It contains separate randomly generated service, playback and edge secrets and the verified R2 pair. Production preflight passed and staging preflight rejected the file. During rotation, update every owner-only copy and the matching provider together. Only the service token goes to Convex. Only the edge token goes to the future production media Worker.
+
 ## Production runner and tunnel
 
 Use the [media runner](../infra/hlx-media-production.service) and [tunnel](../infra/hlx-media-tunnel-production.service) system units on a Linux host. They run under separate dynamic identities, outside the staging user's home. Neither service is installed by the repository checks.
