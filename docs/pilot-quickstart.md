@@ -72,7 +72,7 @@ The [backup and recovery runbook](pilot-recovery.md) records the verified Convex
 
 ## Staging service monitoring
 
-**Prepared and tested locally on December 13, 2026.** The four new checks are off by default. The existing uptime checks run independently. [Local drill results](pilot-acceptance.md#local-monitoring-drill)
+**Active on staging since December 13, 2026.** The public clip lives in **HLX Staging Playback**. The private upload check uses **HLX Staging Monitor**. Keep these projects separate from beta access and webhooks. The probes require explicit opt-in and run only on `wooden-sockeye-108`. [Staging results](pilot-acceptance.md#staging-monitoring-drill) · [Local drill](pilot-acceptance.md#local-monitoring-drill)
 
 | Check | Schedule | What triggers an alert |
 | --- | --- | --- |
@@ -80,6 +80,16 @@ The [backup and recovery runbook](pilot-recovery.md) records the verified Convex
 | Backup | Every five minutes | The private backup Worker cannot confirm a recent encrypted Convex snapshot. See [backup cadence](pilot-recovery.md#backup-cadence). |
 | Cleanup | Every five minutes | At least one project has an unresolved failed cleanup alert, including retries still in progress. |
 | Private upload | Hourly at minute 37 UTC | Configuration or isolation checks fail, a transfer fails, the asset becomes public, readiness exceeds two minutes after transfer, or deletion cannot be confirmed. |
+
+### Check the latest results
+
+Run this read-only query from the checkout. It prints the latest observation time in UTC and whether each check is failing. It omits credentials, asset IDs and email receipts.
+
+```sh
+bunx convex run --deployment wooden-sockeye-108 --inline-query 'return (await ctx.db.query("mediaUptimeState").take(5)).map(s=>({ check:s.key, observedAt:s.checkedAt?new Date(s.checkedAt).toISOString():null, failing:!!s.outage }))'
+```
+
+Expect five rows after the first hourly upload. A null timestamp means the first check has yet to finish. The `staging` row covers the runner and public API. Check the timestamps against each schedule. A missing or stale observation needs investigation even when no email arrived. Check Convex cron history and logs before starting another upload. The hourly reservation also applies to manual runs.
 
 ### Enable on staging
 
@@ -97,7 +107,7 @@ openssl base64 -A -in monitor.mp4
 
 ### Respond and rehearse
 
-The proposed first responder is the staging operator on duty at the verified relay address. Each check sends once per continuous outage. A healthy observation clears that check and allows the next incident to notify. If the relay fails, inspect Convex Logs and Cloudflare email activity. Failed submissions can retry on the next failed check. A Convex or relay outage can prevent mail entirely.
+The staging operator on duty at the verified relay address responds first. Each check sends once per continuous outage. A healthy observation clears that check and allows the next incident to notify. If the relay fails, inspect Convex Logs and Cloudflare email activity. Failed submissions can retry on the next failed check. A Convex or relay outage can prevent mail entirely.
 
 - For playback, verify the configured fixture and fetch its playlists, initialization file and first segment. Old single-rendition output with a literal `init_%v.mp4` reference may need regeneration from the original.
 - For uploads, check the monitor project, key, limits, queue and runner. A lost creation response or interrupted action can leave a private asset. Verify ownership before retiring it. An active asset blocks the next upload.

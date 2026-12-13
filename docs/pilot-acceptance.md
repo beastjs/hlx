@@ -204,7 +204,25 @@ On December 13, 2026, a disposable anonymous Convex deployment and local S3 emul
 - [Convex tests](../convex/mediaUptime.test.ts) simulated a stale backup, truncated segment and unresolved cleanup failure together. Each check notified once. After recovery, a new stale backup notified again. A simulated two-minute timeout retired its upload, suppressed a second creation that hour and recovered the next hour.
 - [Worker tests](../scripts/monitoring.test.ts) covered the freshness boundary, metadata errors, relay authorization, credential isolation and fixed email content. Both staging Worker dry runs passed.
 
-The [operator procedure](pilot-quickstart.md#respond-and-rehearse) proposes the on-duty staging operator as first responder. Live rollout, delivery, acknowledgement by a named responder and recovery timing are still pending.
+## Staging monitoring drill
+
+On December 13, 2026, staging Convex dev `wooden-sockeye-108` and the two monitoring Workers received revision `627642c`. The Linux runner received the encoder fix from `8be17a5` after the queue drained. All times below are in Manila.
+
+| Staging Worker | Active version | Previous version |
+| --- | --- | --- |
+| `hlx-staging-convex-backup` | `586c6482-1c65-440b-a8bc-c3aa046b422e` | `0a3ec099-1c88-47af-a5e1-4d7dc94800b9` |
+| `hlx-uptime-notify-staging` | `47038d35-9331-4db0-8b4d-b18549879348` | `f4f6b391-3ec8-42e5-8bed-f3cc7cf27547` |
+
+- The tunnel returned HTTP 204. The public limits endpoint returned the expected missing-bearer 401. The backup status endpoint returned 401 without a credential and 204 through the authenticated private service binding. No cleanup alert was open.
+- **HLX Staging Playback** and **HLX Staging Monitor** each had only the existing HLX Pilot owner and no webhook. The publishing key was revoked immediately after publishing the synthetic clip. Chrome 158 reached the end at 2.25 seconds with six HTTP 200 responses, no waits after startup and no request or page errors.
+- For the [alert drill](pilot-quickstart.md#respond-and-rehearse), only the monitor's configured playback ID changed. The real embed stayed published. Two on-demand checks at 20:29:11.575 and 20:29:17.645 failed playback, passed backup and cleanup, and recorded the same relay receipt. The **staging operator** confirmed exactly one email in the verified inbox.
+- Restoring the published ID cleared the outage and re-armed notifications at 20:29:25.444. The on-demand drill took **13.869 seconds** from the first failed observation to the first healthy one. The next scheduled check at 20:31:10 passed playback, backup and cleanup.
+- At 20:37:22 the hourly cron started a private 2,055-byte upload. The stored upload completion and ready timestamps were **3.531 seconds** apart. Deletion returned 204 and the asset lookup returned 404. Cleanup finished **2.114 seconds** after deletion. Encoding and cleanup each took one attempt.
+- The monitor project used one session and had an empty library, zero reserved bytes and zero bytes of storage usage afterward. Direct checks of its prefixes in both R2 buckets found zero objects and zero open multipart uploads. All five [monitoring status rows](pilot-quickstart.md#check-the-latest-results) were healthy. The public playback fixture stays published in its separate project.
+
+The build, type checks, 50 Convex tests, 31 media tests and three documentation tests passed. The build retained the existing Rspack deprecation warning.
+
+To pause the new checks, disable `HLX_STAGING_MONITORING_ENABLED` on staging and follow the [rollback procedure](pilot-quickstart.md#respond-and-rehearse). If both Workers need reverting, roll back the relay first. Keep the expanded Convex schema while the new monitoring rows exist.
 
 ## Release checklist
 

@@ -46,7 +46,7 @@ P01–P08 passed on staging. The first beta went well. Since `v0.1.0-beta.1`, th
 - [x] **Prove recovery in isolation.** Two [local drills](pilot-recovery.md#local-media-restore-and-dashboard-rollback) recovered an original video, regenerated HLS and played the original embed. Both verified revocations, deletion, quota, pending webhook deduplication and dashboard rollback.
 - [ ] **Verify live recovery after provisioning.** Protect originals and security changes independently of the database snapshot. Rehearse recovery with provider-backed storage, managed keys and a representative library against the [proposed targets](pilot-recovery.md#recovery-targets).
 - [x] **Test monitoring locally.** The [local drill](pilot-acceptance.md#local-monitoring-drill) verified published HLS, private upload readiness and cleanup. Simulated failures verified independent alerts and recovery for playback, uploads, stale backups and failed cleanup.
-- [ ] **Monitor the actual service.** [Activate the staging probes](pilot-quickstart.md#staging-service-monitoring), verify the hourly upload and storage release, then exercise a controlled playback failure and recovery. Record delivery, who responded and how long recovery took.
+- [x] **Monitor the actual service.** [Staging monitoring](pilot-acceptance.md#staging-monitoring-drill) is active. The staging operator received one alert for two failed playback checks. The next healthy observation came 13.869 seconds after the first failure in the on-demand drill. The hourly upload reached ready in 3.531 seconds and cleanup released all storage. Production still needs its [own alert routing and verification](production-isolation.md#live-verification-still-required).
 
 ## 4. V1 — invite the first production team
 
