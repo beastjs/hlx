@@ -1,6 +1,6 @@
 # Production isolation
 
-**December 14, 2026 · Production Firebase and storage provisioned.** The default production deployment for `re-up/hlx` is [`wry-hamster-217`](https://dashboard.convex.dev/d/wry-hamster-217). Production startup is still blocked until a dedicated R2 access key is scoped, verified and pinned. Keep all beta accounts, videos, API keys and embed URLs on staging.
+**December 14, 2026 · Production media storage verified.** The default production deployment for `re-up/hlx` is [`wry-hamster-217`](https://dashboard.convex.dev/d/wry-hamster-217). The production dashboard build and both Worker dry runs passed. The backend, runner and public routes still need deployment and live verification. Keep all beta accounts, videos, API keys and embed URLs on staging.
 
 ## Inventory
 
@@ -12,7 +12,7 @@ The staging runner reported both services active. Cloudflare returned Worker-not
 | Media Worker | `https://hlx-media-staging.phtn458.workers.dev` | `https://hlx-media-production.phtn458.workers.dev` |
 | Firebase | `hlx-1202` | [`hlx-production-phtn`](https://console.firebase.google.com/project/hlx-production-phtn/overview) with [Google sign-in configured](#production-firebase-verification) |
 | Convex | Dev `wooden-sockeye-108` | Default production `wry-hamster-217`. Use the [verified URL pair](#convex-deployment-selection). |
-| Storage | `hlx-staging-originals`, `hlx-staging-renditions` | `hlx-production-originals`, `hlx-production-renditions` provisioned. Dedicated bucket-scoped access key pending. |
+| Storage | `hlx-staging-originals`, `hlx-staging-renditions` | `hlx-production-originals`, `hlx-production-renditions` provisioned. The [production media key](#production-r2-verification) is limited to these two buckets. |
 | Linux runner | `rzsh`, user service `hlx-media`, loopback port 3050 | Separate service account, checkout and environment file, loopback port 3051 |
 | Tunnel | `hlx-origin-staging.livesnapsnow.com`, service `hlx-media-tunnel` | New tunnel and connector token for `hlx-origin-production.livesnapsnow.com` |
 | Backups | `hlx-staging-convex-backup` writes encrypted exports to `hlx-staging-convex-backups` | Private bucket `hlx-production-convex-backups` provisioned. Separate backup job, deployment key, encryption identity, retention policy and restore drill pending. Protect originals independently. |
@@ -24,13 +24,25 @@ On December 14, 2026, Firebase reported **HLX Production Dashboard** as active i
 
 [Google sign-in](https://firebase.google.com/docs/auth/web/google-signin) was enabled with the HLX brand and the approved support contact. The provider had an OAuth client configured. Both the Firebase admin configuration and the client API reported only the production dashboard (`hlx-production.phtn458.workers.dev`) and the two Firebase project domains (`hlx-production-phtn.firebaseapp.com` and `hlx-production-phtn.web.app`). No beta accounts were copied. Verify the interactive sign-in flow, token refresh and project membership after the dashboard and backend are deployed.
 
-To reconstruct a local configuration, copy the [dashboard template](../infra/production-dashboard.env.example) to `.env.dashboard.production` and fill the one blank field from the production web app's SDK settings. Confirm its SHA-256 fingerprint matches the reviewed assignment. The R2 access key fingerprint is still pending, so the production build remains disabled.
+To reconstruct a local configuration, copy the [dashboard template](../infra/production-dashboard.env.example) to `.env.dashboard.production` and fill the one blank field from the production web app's SDK settings. Confirm its SHA-256 fingerprint matches the reviewed assignment.
 
 ## Production R2 verification
 
 On December 14, 2026, the three production buckets were created in Cloudflare account `phtn`. Wrangler reported APAC placement, Standard storage, zero objects and zero bytes for each bucket. Public access through `r2.dev` was disabled and none had custom domains.
 
-A read-only list request with the local staging media credential succeeded on both staging media buckets and returned `AccessDenied` (HTTP 403) on each production bucket. The Linux staging runner credential still needs independent verification. This check covers listing only. The production runner must have object read and write access to the originals and renditions buckets alone. Keep the backup writer separate. The [runner tests](../media/isolation.test.ts) reject the production backup bucket in both media configurations.
+Cloudflare reported the account token **HLX production media** as active with [Object Read & Write](https://developers.cloudflare.com/r2/api/tokens/) limited to `hlx-production-originals` and `hlx-production-renditions`. It has no scheduled expiration or IP filter. Only the SHA-256 fingerprint of the access key ID is pinned in [deployment settings](../media/deployment.ts).
+
+| Credential tested | Allowed | List requests denied with HTTP 403 `AccessDenied` |
+| --- | --- | --- |
+| Production media, operator machine | Write, head, read, list and delete on both production media buckets | Both staging media buckets and both Convex backup buckets |
+| Staging media, Linux runner over SSH | List both staging media buckets | All three production buckets and the staging backup bucket |
+| Staging media, operator machine | List both staging media buckets | All three production buckets |
+
+The production checks used unique keys under `hlx-isolation-check/`. Separate multipart checks on production originals verified part upload, cancellation, completion and readback. No probe objects or unfinished probe uploads remained. The denied checks used listing only. No staging data or backup data was written. Both staging services remained active and the runner returned HTTP 204.
+
+Run `bun run production:verify-r2` from the operator machine to repeat the denied lists and object round trips. The [verifier](../scripts/verify-production-r2.ts) reads `HLX_R2_ACCESS_KEY_ID` and `HLX_R2_SECRET_ACCESS_KEY` from the owner-only file `~/.config/hlx/production-r2.env` (mode 0600). It ignores project environment files. If interrupted, check only the printed probe key for cleanup. For rotation, review the replacement token's bucket list in Cloudflare, then run `bun run production:verify-r2 --candidate` with the replacement pair before updating the pin. Keep the backup writer independent.
+
+The new pair has not been installed on Linux. Supply it only to the production runner through the root-owned file below. The [runner checks](../media/preflight.ts) reject the pinned access ID in staging and require it in production.
 
 ## Production runner and tunnel
 
@@ -59,7 +71,7 @@ The [isolation tests](../media/isolation.test.ts) cover the interval between res
 
 ## Configuration before deployment
 
-1. Keep the verified Convex and Firebase assignments in [the public deployment settings](../media/deployment.ts). Create a production R2 credential with object read and write access limited to the two media buckets. Verify its permissions before setting `r2AccessIdSha256` to the lowercase SHA-256 hex digest of its access key ID without a trailing newline. Never commit private keys, tokens or environment files.
+1. Keep the verified Convex, Firebase and R2 assignments in [the public deployment settings](../media/deployment.ts). On rotation, use the verified SHA-256 digest of the access key ID without a trailing newline for `r2AccessIdSha256`. Never commit private keys, tokens or environment files.
 2. Give production Convex its own `FIREBASE_PROJECT_ID`, `HLX_ENVIRONMENT=production` and `HLX_MEDIA_SERVICE_TOKEN`. Use a fresh 32-byte random value encoded as 64 lowercase hexadecimal characters for each runner credential. Prefix the service token with `prod_service_`, the edge metadata token with `prod_edge_` and the playback secret with `prod_playback_`. The runner shares the service token only with its Convex deployment and the edge token only with its Worker. Keep webhook signing secrets, alert tokens and backup credentials independent.
 3. Supply the runner variables from [the preflight checks](../media/preflight.ts) through the production service manager. Use `HLX_ENVIRONMENT=production` and start with `bun --no-env-file media/container.ts --production`. For webhook configuration place `configure-webhook` before `--production`. The [staging example](../.env.media.example) uses staging buckets and port 3050. Point the new tunnel only at `127.0.0.1:3051`. Install the origin check on both runners before connecting the production tunnel. The forwarded origin detects routing mistakes and is independent of bearer authentication.
 4. Use the [verified dashboard settings](#production-firebase-verification). The production build requires exactly eight public values and disables automatic loading of other environment files. The public docs read the same media origin. The downloadable uploader requires both the key and the origin.
@@ -81,9 +93,11 @@ An isolated checkout used synthetic production IDs and deliberately conflicting 
 
 The production dashboard configuration check passed with all eight synthetic values present in the generated JavaScript. A conflicting local Firebase ID and an unrelated public variable stayed out of the bundle. Adding an extra public or private key to the production file stopped the build and left no deployable artifact. Both Worker dry runs passed. The full verification suite passed with 50 Convex, 33 media and three documentation tests.
 
+On December 14, the production build passed with the verified provider assignments and both Wrangler dry runs succeeded. The generated JavaScript contained all eight approved public values and neither R2 credential value. No staging identifiers or personal development Convex ID were found. The suite passed with 50 Convex, 40 media and three documentation tests. No Worker was published.
+
 ## Live verification still required
 
-- Review provider permissions for the production R2 access key. Confirm it can access only its two media buckets. Review the independent backup writer's permissions. The application allowlist cannot establish provider permissions.
+- Verify media access from the installed production runner. Review the independent backup writer's provider permissions before its first export.
 - Use disposable projects to exercise a production upload, private playback, publish and delete. Verify that staging asset counts, object inventories and quota reservations are unchanged. Check that a known beta embed still plays.
 - Verify that disposable staging Firebase credentials and project keys cannot access production. Check that staging playback grants and upload tokens cannot read or modify production media. Retire the disposable credentials after the run.
 - Verify the actual tunnel destination, runner health, deployment IDs and Worker bindings. Confirm a controlled failure alerts only the intended production recipient, then verify recovery. Record the revision, timestamps and cleanup results before opening invitations.

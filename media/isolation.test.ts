@@ -97,6 +97,12 @@ test('the production Firebase assignment alone cannot enable media access', () =
   expect(backendMatches({ CONVEX_CLOUD_URL: runner.CONVEX_URL, FIREBASE_PROJECT_ID: production.firebase }, pending)).toBe(false)
 })
 
+test('the production R2 credential alone cannot start a staging runner', () => {
+  expect(productionReady()).toBe(true)
+  expect(() => checkRunner({ HLX_R2_ACCESS_KEY_ID: runner.HLX_R2_ACCESS_KEY_ID }, false, target)).toThrow('Production resources')
+  expect(() => checkRunner({ HLX_R2_ACCESS_KEY_ID: 'staging-fixture' }, false, target)).not.toThrow()
+})
+
 test('missing or mixed production settings fail before runner or dashboard startup', () => {
   expect(productionReady({ ...target, convex: '' })).toBe(false)
   expect(productionReady({ ...target, convex: staging.convex })).toBe(false)

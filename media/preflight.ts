@@ -45,7 +45,9 @@ export function checkRunner(env: Settings, productionMode: boolean, target = pro
     const reserved = [target.app, target.media, 'https://' + target.convex + '.convex.cloud',
       'https://' + target.convex + '.convex.site']
     const reservedBuckets = [target.originals, target.renditions, target.backups]
-    if (urls.some(url => url && reserved.includes(new URL(url).origin)) ||
+    const accessId = env.HLX_R2_ACCESS_KEY_ID?.trim()
+    if ((accessId && createHash('sha256').update(accessId).digest('hex') === target.r2AccessIdSha256) ||
+        urls.some(url => url && reserved.includes(new URL(url).origin)) ||
         [env.HLX_SOURCE_BUCKET, env.HLX_OUTPUT_BUCKET].some(bucket => bucket && reservedBuckets.includes(bucket.trim())) ||
         env.HLX_MEDIA_SERVICE_TOKEN?.startsWith('prod_') || (target.firebase && env.FIREBASE_PROJECT_ID === target.firebase)) {
       throw new Error('Production resources require the production runner command.')

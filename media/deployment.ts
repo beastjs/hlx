@@ -13,7 +13,7 @@ export const production = {
   firebase: 'hlx-production-phtn',
   firebaseAppId: '1:693641912913:web:0d65d6fe77645ef8304e70',
   firebaseWebKeySha256: '505cce74189ea73d094368e692b288ab9c422125c55f7b083fa8fd3a9a0a8348',
-  r2AccessIdSha256: '',
+  r2AccessIdSha256: 'fe8b34c01d8d68239c264aab768f06e9d98225a248577d5d62c3da3e8058515c',
   app: 'https://hlx-production.phtn458.workers.dev',
   media: 'https://hlx-media-production.phtn458.workers.dev',
   upstream: 'https://hlx-origin-production.livesnapsnow.com',
