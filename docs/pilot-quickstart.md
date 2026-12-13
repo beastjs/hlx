@@ -52,6 +52,8 @@ bunx wrangler deploy --config wrangler.media-linux.jsonc \
   --secrets-file .env.media-worker
 ```
 
+Deploy the staging media Worker before switching the runner to a release that requires `HLX-Media-Origin`. The Worker supplies the marker for API and playback requests. Direct tunnel health checks need no marker. Run the [two-way origin checks](production-isolation.md#two-way-origin-verification) after a routing change.
+
 Build the frontend with the staging Firebase public config, `PUBLIC_CONVEX_URL`, and `PUBLIC_HLX_MEDIA_ORIGIN=https://hlx-media-staging.phtn458.workers.dev`. Deploy it with `bunx wrangler deploy --env ''`. [Frontend deployment](p07-deployment.md)
 
 ## Staging uptime

@@ -1,6 +1,6 @@
 # Production isolation
 
-**December 14, 2026 · Private production runner verified.** The default production deployment for `re-up/hlx` is [`wry-hamster-217`](https://dashboard.convex.dev/d/wry-hamster-217). The production dashboard build and both Worker dry runs passed. The backend is deployed and the [private runner](#private-runner-verification) is healthy. Keep public routes closed until both environments reject misrouted traffic. Keep all beta accounts, videos, API keys and embed URLs on staging.
+**December 14, 2026 · Private production runner verified.** The default production deployment for `re-up/hlx` is [`wry-hamster-217`](https://dashboard.convex.dev/d/wry-hamster-217). The production dashboard build and both Worker dry runs passed. The backend is deployed and the [private runner](#private-runner-verification) is healthy. Both runners reject misrouted traffic. Public production routing remains closed. Keep all beta accounts, videos, API keys and embed URLs on staging.
 
 ## Inventory
 
@@ -77,7 +77,23 @@ On December 14, 2026 at 05:04:06 Manila time, `hlx-media-production.service` sta
 
 Run [the private service check](../scripts/verify-production-runner.sh) on the host with `bash scripts/verify-production-runner.sh` or pipe it to `bash -s` over SSH. Automatic startup at boot remains disabled for this rehearsal. The production tunnel unit is absent.
 
-**Keep the production tunnel disconnected.** Run `bash scripts/verify-production-runner.sh --before-tunnel` to check the staging runner as well. This check failed on port 3050. Staging returned 401 for both its own and the production `HLX-Media-Origin` on `/v1/limits`. Update the staging origin check and require 403 for the production marker while retaining 401 for unauthenticated requests with the staging marker.
+### Two-way origin verification
+
+On December 14, 2026, staging Worker `276ebd40-0b65-4f48-a9fd-5db341e5db6a` was deployed before the Linux runner. It sets `HLX-Media-Origin` from the incoming Worker URL and overwrites caller-supplied values. The staging queue was empty before the switch. At 05:10:57 Manila time, the staging runner started with the media sources from `0eec56e` and its unchanged environment file. The production runner stayed on `70546b0` without restarting.
+
+Run `bash scripts/verify-production-runner.sh --before-tunnel` on the Linux host, or pipe the script to `bash -s -- --before-tunnel` over SSH. Both runners passed the following checks.
+
+| Request | Expected HTTP status |
+| --- | --- |
+| Internal health | 204 |
+| Limits without a media origin or with the other Worker’s origin | 403 |
+| Limits with the correct media origin and no bearer token | 401 |
+| Random public HLS manifest with the other Worker’s origin | 403 |
+| Same nonexistent manifest with the correct media origin | 404 |
+
+The named staging tunnel returned 204 for health and 403 for a production marker. The public staging Worker returned 401 even with a caller-supplied production marker. A published beta playback passed lookup, master and variant playlist, initialization file and first segment checks. The marker detects routing errors. Project credentials and playback grants remain necessary for protected operations.
+
+If rollback is needed, restore the saved staging media directory at `~/hlx/.origin-gCuEAfXw/previous` on `phtn` and restart only the staging user service before reverting the Worker to `0866a9b9-38bb-45d0-8230-82be6be70662`. Keep production routing closed and repeat both checks after any change.
 
 ## Convex deployment selection
 
@@ -120,7 +136,7 @@ On December 14, the production build passed with the verified provider assignmen
 
 ## Live verification still required
 
-- Pass the [two-runner origin check](#private-runner-verification) before connecting the production tunnel. Review the independent backup writer's provider permissions before its first export.
+- Repeat the [two-runner origin check](#two-way-origin-verification) after routing changes. Review the independent backup writer's provider permissions before its first export.
 - Use disposable projects to exercise a production upload, private playback, publish and delete. Verify that staging asset counts, object inventories and quota reservations are unchanged. Check that a known beta embed still plays.
 - Verify that disposable staging Firebase credentials and project keys cannot access production. Check that staging playback grants and upload tokens cannot read or modify production media. Retire the disposable credentials after the run.
 - Verify the actual tunnel destination, runner health, deployment IDs and Worker bindings. Confirm a controlled failure alerts only the intended production recipient, then verify recovery. Record the revision, timestamps and cleanup results before opening invitations.
