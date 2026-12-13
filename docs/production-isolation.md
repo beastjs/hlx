@@ -1,10 +1,10 @@
 # Production isolation
 
-**December 14, 2026 · Production media storage verified.** The default production deployment for `re-up/hlx` is [`wry-hamster-217`](https://dashboard.convex.dev/d/wry-hamster-217). The production dashboard build and both Worker dry runs passed. The production backend is deployed. The runner and public routes still need live verification. Keep all beta accounts, videos, API keys and embed URLs on staging.
+**December 14, 2026 · Production backend deployed.** The default production deployment for `re-up/hlx` is [`wry-hamster-217`](https://dashboard.convex.dev/d/wry-hamster-217). The production dashboard build and both Worker dry runs passed. The production backend is deployed. The runner and public routes still need live verification. Keep all beta accounts, videos, API keys and embed URLs on staging.
 
 ## Inventory
 
-The staging runner reported both services active. Cloudflare returned Worker-not-found for both proposed production names. The Convex deployment, Firebase project, web app and three R2 buckets are provisioned. The production dashboard, media Worker, runner, tunnel, backup job and alert delivery still need live setup.
+The staging runner reported both services active. Cloudflare returned Worker-not-found for both proposed production names. The Convex backend, Firebase project, web app and three R2 buckets are provisioned. The production dashboard, media Worker, runner, tunnel, backup job and alert delivery still need live setup.
 
 | Resource | Staging | Production plan |
 | --- | --- | --- |
@@ -60,7 +60,15 @@ Use the [media runner](../infra/hlx-media-production.service) and [tunnel](../in
 4. After verifying the provider settings, install the two unit files under `/etc/systemd/system` and reload systemd. Start only `hlx-media-production.service` first. Require HTTP 204 from `http://127.0.0.1:3051/internal/health` and verify the origin checks on both runners before connecting the production tunnel. Configure its upstream as `http://127.0.0.1:3051`. Keep public routing closed during the rehearsal.
 5. To roll back, stop the production tunnel, drain the runner and stop it. Restore the previous production release, repeat the health and routing checks and restore the tunnel only after they pass. Leave the staging units and configuration untouched.
 
-On December 13, `bash scripts/verify-production-units.sh` passed on Linux with systemd 262. The check uses an isolated filesystem and inert executables to validate both service definitions. The [environment test](../media/isolation.test.ts) rejected the unfilled template and accepted synthetic production settings. Actual service startup and tunnel routing still require live verification.
+### Linux rehearsal
+
+On December 14, the Linux host passed [unit verification](../scripts/verify-production-units.sh) with systemd 262. The runner package uses the tracked media sources from `70546b0`, the Convex API client, the transcode helper and upload contract. Dependencies installed with `bun install --production --frozen-lockfile --ignore-scripts` in a separate directory. The Linux Bun 1.4.0 binary matched the SHA-256 of the corresponding npm distribution. FFmpeg reported H.264 and AAC encoding support. The production entry point imported successfully and rejected an unpinned R2 access ID. A Linux request with an invalid service token received 401 from the production backend. On a temporary loopback port, the packaged routes returned 403 for missing and staging origin markers and for the staging dashboard origin. A correct production marker reached bearer authentication and returned 401 without credentials.
+
+After starting the private service, run [the unprivileged runner check](../scripts/verify-production-runner.sh) on the host using `bash scripts/verify-production-runner.sh` or pipe the script into `bash -s` over SSH. It checks the systemd identity and sandbox, root-only configuration directory, loopback binding, health response and rejection of missing or incorrect origin and authorization headers. Verify provider access under a separate dynamic identity with the same environment file before starting the job pollers.
+
+**Keep the production tunnel disconnected.** The installed staging runner on port 3050 returned 401 for an unauthenticated `/v1/limits` request carrying the production `HLX-Media-Origin`. It must return 403 for that marker before opening public production routes. Its own marker should continue to return 401 without a bearer token.
+
+The unit verifier uses an isolated filesystem and inert executables to validate both service definitions. The [environment test](../media/isolation.test.ts) rejected the unfilled template and accepted synthetic production settings. Actual service startup and tunnel routing still require live verification.
 
 ## Convex deployment selection
 
