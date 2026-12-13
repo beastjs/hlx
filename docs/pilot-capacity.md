@@ -1,6 +1,6 @@
 # Staging capacity rehearsal
 
-**December 13, 2026 · Hold new invitations.** A short video queued behind a long one crossed the five-minute stall threshold. The subsequent [playback fix](pilot-acceptance.md#playback-reliability-staging-verification) passed single and paired Chrome checks. The measurements below describe the original run. Schedule long uploads separately until processing and cleanup pass the mixed workload.
+**December 13, 2026 · Hold new invitations.** A short video queued behind a long one crossed the five-minute stall threshold. The subsequent [playback fix](pilot-acceptance.md#playback-reliability-staging-verification) passed single and paired Chrome checks. The updated runner passed a [local rehearsal](#local-runner-rehearsal). Schedule long uploads separately until processing and cleanup pass the mixed workload on staging.
 
 The test ran against the staging dashboard, media Worker, Linux runner and [Convex development deployment](https://dashboard.convex.dev/d/wooden-sockeye-108/logs) after the upload expiry milestone (`75b730d`). No production traffic or customer videos were used. Two isolated projects started empty with no webhook endpoints and the normal project limits. All times below use the Manila time zone.
 
@@ -21,7 +21,7 @@ A's long transfer took 21.714 seconds including session creation. B's short tran
 
 ### Queue and cleanup
 
-B's delete returned 204 in 648 ms. The next read returned 404, but the 30 output objects remained while A was processing. The runner writes individual HLS files [sequentially](../media/worker.ts). For A, R2 showed 6 output objects at 01:11:53, 464 at 01:15:12 and 899 at completion, including 895 media segments. The runner handled the next jobs in this order.
+B's delete returned 204 in 648 ms. The next read returned 404, but the 30 output objects remained while A was processing. The staging runner wrote individual HLS files sequentially. For A, R2 showed 6 output objects at 01:11:53, 464 at 01:15:12 and 899 at completion, including 895 media segments. The runner handled the next jobs in this order.
 
 | Time | Observation |
 | --- | --- |
@@ -67,9 +67,32 @@ All 74 mixed-workload checks succeeded. During the mixed workload, the largest r
 
 Between 01:08:44 and 01:18:52 the deployment-wide Convex stream contained 3,646 completion records, zero function errors and zero HTTP action responses of 400 or higher. There were 21 automatic conflict retries for `mediaAssets:recordPlayback` and 306 non-retry completions for that mutation. No other function retried. The 72-hour Insights view showed four retried calls on `mediaPlaybackDaily` both before and immediately after the run. These windows and units differ. The live count measures retry attempts, not distinct failed requests.
 
+## Local runner rehearsal
+
+On December 13, 2026, we repeated the workload with a local macOS runner, FFmpeg, the built dashboard and a disposable local Convex deployment. Two new projects used separate API keys and isolated prefixes in both staging R2 buckets. The staging Linux runner, public Worker, tunnel and hosted Convex deployment were outside this test.
+
+The [runner](../media/container.ts) now has two encode slots and a separate cleanup slot. The [worker](../media/worker.ts) limits each job to eight concurrent object writes or deletes. A failed batch stops taking new objects and waits for outstanding requests. An uncertain write keeps its reservation until a later cleanup. Both job types renew their leases every ten seconds.
+
+| Project and asset | Queue | Upload complete to ready | Delete to cleanup |
+| --- | ---: | ---: | ---: |
+| B · short baseline | 1.974 s | 10.311 s | 2.523 s |
+| A · short baseline | 1.243 s | 10.837 s | 1.263 s |
+| A · 29 min 50 s under load | 0.969 s | 62.205 s | 20.108 s |
+| B · 24 s under load | 1.624 s | 10.425 s | 3.192 s |
+
+B deleted its baseline video while A's long encode was running. The next read returned 404. B's cleanup and second encode both finished before A was ready. We deleted the other three assets together after playback checks. All four encodes and all four cleanups completed on the first attempt.
+
+- Chrome 158 completed two paired rounds and one single play. All five plays reached `ended` at 24.067 seconds with no stalls, player errors or failed media requests. The first pair started before the mixed uploads.
+- Each owner could read the first and last segments of the first private rendition. Cross-project asset reads returned 404 for all four assets.
+- From the start of the mixed uploads through private playback verification, 58 authenticated limits checks succeeded over localhost. Median latency was 217 ms, p95 was 445 ms and the highest rolling p95 over 20 requests was 455 ms.
+- The available local Convex log sample covered 12:31:03–12:32:10 Manila time. Its 1,013 completions showed no errors or conflict retries. The sample excludes the start of the workload and final cleanup.
+- Both libraries ended empty with no alerts, open multipart uploads, stored objects or reserved bytes. We revoked both temporary keys.
+
+The host and network paths differ between runs. Repeat the [staging rehearsal](#repeat-the-rehearsal) before changing the invitation limit.
+
 ## Invitation criteria
 
-The [runner](../media/container.ts) handles one cleanup and one encode in sequence. Two simultaneous short transfers worked in this sample. Treat that as the tested ceiling for supervised rehearsals. The follow-up playback check covered up to two viewers. This run exercised the duration limit with one rendition. It cannot establish throughput for 2 GB files, long 1080p sources, larger libraries or more viewers.
+The original staging runner handled one cleanup and one encode in sequence. Two simultaneous short transfers worked in this sample. Treat that as the tested ceiling for supervised rehearsals. The follow-up playback check covered up to two viewers. This run exercised the duration limit with one rendition. It cannot establish throughput for 2 GB files, long 1080p sources, larger libraries or more viewers.
 
 The five-minute queue threshold follows the [existing alert scan](../convex/mediaAlerts.ts). The remaining thresholds are proposed operating limits. Operators decide when to pause invitations.
 

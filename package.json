@@ -14,7 +14,7 @@
     "check": "bun run typecheck && tsc -p convex/tsconfig.json --noEmit && tsc -p infra/tsconfig.json --noEmit && bun run build",
     "test:convex": "vitest run",
     "test:docs": "bun test ./scripts/docs.test.ts",
-    "test:media": "bun test ./media/runtime.test.ts ./media/playback-monitor.test.ts",
+    "test:media": "bun test ./media/runtime.test.ts ./media/playback-monitor.test.ts ./media/queue.test.ts",
     "pilot:smoke": "bun scripts/pilot-smoke.ts",
     "pilot:playback": "node scripts/pilot-playback.mjs",
     "pilot:timing": "bun scripts/pilot-timing.ts",

@@ -24,6 +24,8 @@ curl --fail http://127.0.0.1:3050/internal/health
 
 A Docker host can run the same service with `docker compose -f compose.media.yaml up -d --build`.
 
+Each runner can process two videos and one cleanup job at once. Allow temporary disk space for two source downloads and both sets of renditions. Each job can write or delete up to eight objects at once. Convex defers deletion of an asset while its encode holds a valid lease. Wait for active jobs to finish before restarting the service. Check the [staging capacity results](pilot-capacity.md) before scheduling overlapping uploads.
+
 ## Connect Cloudflare
 
 For staging and beta traffic, use a named tunnel with a published hostname. In Cloudflare, publish `hlx-origin-staging.livesnapsnow.com` to `http://127.0.0.1:3050`. Store the connector token on `rzsh` in `~/.config/hlx/cloudflared.token` with mode `0600`, then install the service from the checkout. [Cloudflare Tunnel setup](https://developers.cloudflare.com/tunnel/get-started/)

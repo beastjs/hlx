@@ -4,7 +4,7 @@ HLX is a developer-first video hosting API. A customer uploads a video, receives
 
 **December 13, 2026** · All eight pilot tasks passed. [Reversible publishing](pilot-acceptance.md#beta-2-staging-verification), [API key management](pilot-acceptance.md#api-key-management-staging-verification), [member management](pilot-acceptance.md#member-management-staging-verification), and [webhook recovery](pilot-acceptance.md#webhook-replay-staging-verification) passed staging verification. The [developer docs](https://hlx.phtn458.workers.dev/docs) passed [end-to-end verification](pilot-acceptance.md#developer-docs-staging-verification). [Upload expiry and cleanup retries](pilot-acceptance.md#upload-expiry-staging-verification) passed the first production rehearsal on staging.
 
-**Release hold.** The [playback fix](pilot-acceptance.md#playback-reliability-staging-verification) passed single and paired Chrome checks on staging. The [capacity rehearsal](pilot-capacity.md) also found that a long encode delayed another project’s processing and cleanup. Reduce those delays and repeat the mixed workload before expanding invitations. [V1 release plan](v1-release-plan.md)
+**Release hold.** The [playback fix](pilot-acceptance.md#playback-reliability-staging-verification) passed single and paired Chrome checks on staging. The [capacity rehearsal](pilot-capacity.md) also found that a long encode delayed another project’s processing and cleanup. The updated runner passed a [local rehearsal](pilot-capacity.md#local-runner-rehearsal). Repeat the mixed workload on the staging Linux runner before expanding invitations. [V1 release plan](v1-release-plan.md)
 
 ## Pilot scope
 

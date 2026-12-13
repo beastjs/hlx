@@ -4,6 +4,7 @@ All notable changes to `hlx` will be recorded here.
 
 ## [Unreleased]
 
+- Run up to two video encodes alongside one cleanup job. Limit each job to eight concurrent HLS writes or deletes and wait for outstanding requests before settling quota.
 - Fix Chrome playback stopping just before the end of a video. Load the Video.js HLS.js adapter when opening a preview or embed. Count public playback failures and prolonged stalls in project metrics.
 - Add staging checks for upload queue time, readiness, cleanup delay and Chrome playback completion. Record the two-project capacity results and invitation criteria.
 - Expire unfinished uploads after 24 hours of inactivity. Keep storage reserved until cleanup succeeds and let owners retry failed cleanup from Alerts.

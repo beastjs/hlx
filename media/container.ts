@@ -8,6 +8,7 @@ import { createProjectCapacity } from './quota'
 import { createR2 } from './r2'
 import { createR2Ingest, r2PartBytes } from './r2-ingest'
 import { processCleanup, processTranscode } from './worker'
+import type { JobStore, MediaJob } from './jobs'
 import { isEdgeRequest } from './edge-headers'
 
 function required(name: string) {
@@ -37,6 +38,37 @@ export async function deliverConvexWebhook(rpc: MediaRpc, send = fetch) {
     : transient && job.attempt < 6 ? 'retry' : 'failed'
   await rpc('finishWebhook', { eventId: job.eventId, attempt: job.attempt, status, outcome })
   return true
+}
+
+// One poller per kind keeps idle traffic independent of available slots.
+// A claimed job runs immediately and owns its lease until it settles.
+export async function runMediaQueue(
+  jobs: Pick<JobStore, 'claim'>, kind: 'cleanup' | 'transcode',
+  processJob: (job: MediaJob) => Promise<void>, stopping: () => boolean,
+) {
+  const slots = kind === 'cleanup' ? 1 : 2
+  const active = new Set<Promise<void>>()
+  while (!stopping()) {
+    if (active.size >= slots) {
+      await Promise.race(active)
+      continue
+    }
+    try {
+      const job = await jobs.claim(kind)
+      if (!job) {
+        await sleep(2000)
+        continue
+      }
+      const task = processJob(job).catch(() => {
+        console.error(`A ${kind} job could not finish. It can be reclaimed after its lease.`)
+      }).finally(() => active.delete(task))
+      active.add(task)
+    } catch {
+      console.error(`Could not claim a ${kind} job. Retrying shortly.`)
+      await sleep(3000)
+    }
+  }
+  await Promise.all(active)
 }
 
 if (import.meta.main) {
@@ -93,18 +125,6 @@ if (import.meta.main) {
     process.on('SIGINT', () => { stopping = true })
     process.on('SIGTERM', () => { stopping = true })
 
-    async function transcodeLoop() {
-      while (!stopping) {
-        try {
-          const cleanup = await jobs.claim('cleanup')
-          if (cleanup) await processCleanup(jobs, cleanup, storage, outputBucket)
-          const transcode = await jobs.claim('transcode')
-          if (transcode) await processTranscode(jobs, transcode, storage, outputBucket, capacity)
-          if (!cleanup && !transcode) await sleep(2000)
-        } catch { console.error('A media job could not finish. It can be reclaimed after its lease.'); await sleep(3000) }
-      }
-    }
-
     async function webhookLoop() {
       while (!stopping) {
         try { if (!await deliverConvexWebhook(rpc)) await sleep(2000) }
@@ -112,7 +132,11 @@ if (import.meta.main) {
       }
     }
 
-    await Promise.all([transcodeLoop(), webhookLoop()])
+    await Promise.all([
+      runMediaQueue(jobs, 'cleanup', job => processCleanup(jobs, job, storage, outputBucket), () => stopping),
+      runMediaQueue(jobs, 'transcode', job => processTranscode(jobs, job, storage, outputBucket, capacity), () => stopping),
+      webhookLoop(),
+    ])
     await server.stop(true)
   }
 }

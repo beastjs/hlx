@@ -185,6 +185,10 @@ On December 13, 2026, staging dashboard version `88349701-5c44-4db0-bf98-124e512
 - **Reporting.** The project error count stayed at zero during normal playback. Two browser-local 404 responses for the master playlist produced two Convex calls, one logged failure and exactly one additional error in `GET /v1/metrics`. [Reporting limits](p02-foundation.md#playback-errors)
 - **Verification.** The build, type checks, 45 Convex tests, 12 media tests and two documentation tests passed. The Chrome probe now checks that the final position is within 100 ms of the reported duration when `ended` fires. Deleting both test assets retired the public lookup with HTTP 404 and left the project with zero storage usage, no R2 objects and no open multipart uploads.
 
+## Queue verification on the local runner
+
+On December 13, 2026, the [local two-project rehearsal](pilot-capacity.md#local-runner-rehearsal) verified overlapping encodes, independent cleanup, Chrome playback and quota release. The build, type checks, 45 Convex tests, 19 media tests and two documentation tests passed. The [queue tests](../media/queue.test.ts) cover concurrency limits, shutdown, failed jobs, pagination, lost leases and uncertain writes. Staging verification remains open.
+
 ## Release checklist
 
 - [x] From the Wrangler-deployed dashboard, a Firebase user can sign in, see their Convex projects, and reload a protected deep link. A token expired during use is refreshed, and signing out clears the protected view. Another project’s data is inaccessible in Convex and through the media API.
