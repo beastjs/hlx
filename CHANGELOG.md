@@ -4,6 +4,7 @@ All notable changes to `hlx` will be recorded here.
 
 ## [Unreleased]
 
+- Fix single-rendition HLS playback for new encodes by naming the initialization file `init_0.mp4` explicitly.
 - Add `bun run pilot:recovery` to rehearse encrypted snapshot recovery, original media restoration, HLS regeneration, access checks, webhook deduplication and dashboard rollback on loopback.
 - Separate production dashboard builds and media routing from staging. Check deployment settings before startup, restrict R2 bucket access and require an explicit media origin in the downloadable uploader.
 - Run up to two video encodes alongside one cleanup job. Limit each job to eight concurrent HLS writes or deletes and wait for outstanding requests before settling quota.

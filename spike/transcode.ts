@@ -67,7 +67,8 @@ export async function transcode(source: string, output: string, signal?: AbortSi
     ...(audio ? ['-c:a', 'aac', '-b:a', '96k', '-ac', '2'] : []),
     '-f', 'hls', '-hls_time', '2', '-hls_playlist_type', 'vod', '-hls_flags', 'independent_segments',
     '-master_pl_name', 'master.m3u8', '-var_stream_map', variantMap.join(' '),
-    '-hls_segment_type', 'fmp4', '-hls_fmp4_init_filename', 'init_%v.mp4',
+    // FFmpeg leaves %v literal when there is only one variant.
+    '-hls_segment_type', 'fmp4', '-hls_fmp4_init_filename', renditions.length === 1 ? 'init_0.mp4' : 'init_%v.mp4',
     '-hls_segment_filename', 'v%v/segment-%05d.m4s', 'v%v/index.m3u8',
   ], output, signal)
 

@@ -1,4 +1,9 @@
 import { expect, setSystemTime, test } from 'bun:test'
+import { execFileSync } from 'node:child_process'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { transcode } from '../spike/transcode'
 import { createHmac } from 'node:crypto'
 import { createDashboardIdentity } from './identity'
 import { deliverConvexWebhook } from './container'
@@ -315,4 +320,19 @@ test('cleanup aborts unfinished multipart uploads and only reports success after
     'delete output/projects/a/assets/abandoned/attempts/poster.jpg',
     'finish true',
   ])
+})
+
+test.skipIf(!Bun.which('ffmpeg') || !Bun.which('ffprobe'))('single-rendition HLS references a numbered, playable init file', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'hlx-rendition-'))
+  try {
+    const source = join(dir, 'fixture.mp4')
+    execFileSync('ffmpeg', ['-loglevel', 'error', '-f', 'lavfi', '-i', 'color=s=320x180:r=8',
+      '-t', '2', '-an', '-c:v', 'libx264', '-threads', '1', '-pix_fmt', 'yuv420p', source])
+    await transcode(source, dir)
+    const playlist = await Bun.file(join(dir, 'v0/index.m3u8')).text()
+    expect(playlist).toContain('#EXT-X-MAP:URI="init_0.mp4"')
+    expect(Bun.file(join(dir, 'v0/init_0.mp4')).size).toBeGreaterThan(8)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
 })
