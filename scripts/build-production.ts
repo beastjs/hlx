@@ -9,7 +9,7 @@ checkDashboard(settings)
 if (Object.keys(settings).some(name => !name.startsWith('PUBLIC_'))) {
   throw new Error('Use only public dashboard values in .env.dashboard.production.')
 }
-const build = Bun.spawn(['rsbuild', 'build'], {
+const build = Bun.spawn(['rsbuild', 'build', '--no-env'], {
   env: { PATH: process.env.PATH, HOME: process.env.HOME, ...settings, HLX_BUILD_TARGET: 'production' },
   stdout: 'inherit', stderr: 'inherit',
 })

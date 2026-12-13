@@ -49,7 +49,16 @@ test('the production dashboard, tunnel and runner must agree on the environment'
   expect(edgeMatches(staging.media, { ...edge.vars, HLX_MEDIA_UPSTREAM: staging.upstream }, target)).toBe(true)
 })
 
-test('the production service template starts only with separate provider assignments and credentials', () => {
+test('production dashboard settings accept only the eight documented public values', () => {
+  const template = parseEnv(readFileSync('infra/production-dashboard.env.example', 'utf8'))
+  expect(Object.keys(template).sort()).toEqual(Object.keys(dashboard).sort())
+  expect(template.PUBLIC_HLX_MEDIA_ORIGIN).toBe(target.media)
+  expect(() => checkDashboard(template, target)).toThrow()
+  expect(() => checkDashboard({ ...dashboard, PATH: '/usr/bin' }, target)).not.toThrow()
+  expect(() => checkDashboard({ ...dashboard, PUBLIC_EXTRA: 'fixture' }, target)).toThrow('PUBLIC_EXTRA')
+})
+
+test('the production service template requires separate provider assignments and credentials', () => {
   const template = parseEnv(readFileSync('infra/production-media.env.example', 'utf8'))
   expect(Object.keys(template).sort()).toEqual(Object.keys(runner).sort())
   expect(() => checkRunner(template, true, target)).toThrow()

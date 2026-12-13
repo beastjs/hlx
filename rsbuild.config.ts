@@ -9,13 +9,22 @@ import { production } from './media/deployment'
 import { checkDashboard } from './media/preflight'
 
 const productionBuild = process.env.HLX_BUILD_TARGET === 'production'
-if (productionBuild) checkDashboard(process.env)
+// The production builder disables automatic dotenv loading. Define only the
+// public values that passed the production configuration checks.
+const productionDefines: Record<string, string> = {}
+if (productionBuild) {
+  checkDashboard(process.env)
+  for (const [name, value] of Object.entries(process.env)) {
+    if (name.startsWith('PUBLIC_')) productionDefines['import.meta.env.' + name] = JSON.stringify(value)
+  }
+}
 
 export default defineConfig({
   output: { distPath: { root: productionBuild ? 'dist-production' : 'dist' } },
   source: {
     entry: { index: "./src/main.ts" },
     define: {
+      ...productionDefines,
       __HLX_PRODUCTION_BUILD__: JSON.stringify(productionBuild),
       __HLX_PRODUCTION_APP__: JSON.stringify(production.app),
     },

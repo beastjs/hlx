@@ -18,7 +18,7 @@ function requireSettings(env: Settings, expected: Record<string, string>) {
 
 export function checkDashboard(env: Settings, target = production) {
   if (!productionReady(target)) throw new Error('Provision and review production Firebase and Convex IDs first.')
-  requireSettings(env, {
+  const expected = {
     PUBLIC_HLX_MEDIA_ORIGIN: target.media,
     PUBLIC_CONVEX_URL: 'https://' + target.convex + '.convex.cloud',
     PUBLIC_FIREBASE_PROJECT_ID: target.firebase,
@@ -26,8 +26,14 @@ export function checkDashboard(env: Settings, target = production) {
     PUBLIC_FIREBASE_APP_ID: target.firebaseAppId,
     PUBLIC_FIREBASE_MESSAGING_SENDER_ID: target.firebaseAppId.split(':')[1]!,
     PUBLIC_FIREBASE_STORAGE_BUCKET: target.firebase + '.firebasestorage.app',
-  })
+  }
+  requireSettings(env, expected)
   checkFingerprint(env, 'PUBLIC_FIREBASE_API_KEY', target.firebaseWebKeySha256)
+  for (const key of Object.keys(env)) {
+    if (key.startsWith('PUBLIC_') && key !== 'PUBLIC_FIREBASE_API_KEY' && !Object.hasOwn(expected, key)) {
+      throw new Error('Unexpected public production setting ' + key)
+    }
+  }
 }
 
 export function checkRunner(env: Settings, productionMode: boolean, target = production) {

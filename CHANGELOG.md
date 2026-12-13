@@ -4,6 +4,7 @@ All notable changes to `hlx` will be recorded here.
 
 ## [Unreleased]
 
+- Restrict production dashboard builds to the eight approved public settings and ignore unrelated environment files.
 - Add separate production runner and tunnel service definitions, a production environment template and Linux verification in CI.
 - Enable staging checks for published HLS, private upload readiness, stale Convex snapshots and unresolved cleanup failures. Verify alert delivery, recovery and storage release on staging.
 - Fix single-rendition HLS playback for new encodes by naming the initialization file `init_0.mp4` explicitly.
