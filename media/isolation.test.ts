@@ -10,18 +10,18 @@ import { createR2Ingest } from './r2-ingest'
 import { createProjectCapacity } from './quota'
 
 const target = {
-  ...production, convex: 'prod-fixture-123', firebase: 'firebase-fixture', firebaseAppId: '1:123:web:abc',
+  ...production, firebase: 'firebase-fixture', firebaseAppId: '1:123:web:abc',
   firebaseWebKeySha256: digest('web-fixture'), r2AccessIdSha256: digest('access-fixture'),
 }
 const dashboard = {
-  PUBLIC_HLX_MEDIA_ORIGIN: target.media, PUBLIC_CONVEX_URL: 'https://prod-fixture-123.convex.cloud',
+  PUBLIC_HLX_MEDIA_ORIGIN: target.media, PUBLIC_CONVEX_URL: 'https://' + production.convex + '.convex.cloud',
   PUBLIC_FIREBASE_PROJECT_ID: target.firebase, PUBLIC_FIREBASE_APP_ID: target.firebaseAppId,
   PUBLIC_FIREBASE_AUTH_DOMAIN: 'firebase-fixture.firebaseapp.com', PUBLIC_FIREBASE_API_KEY: 'web-fixture',
   PUBLIC_FIREBASE_STORAGE_BUCKET: 'firebase-fixture.firebasestorage.app', PUBLIC_FIREBASE_MESSAGING_SENDER_ID: '123',
 }
 const runner = {
   HLX_ENVIRONMENT: 'production', FIREBASE_PROJECT_ID: target.firebase, CONVEX_URL: dashboard.PUBLIC_CONVEX_URL,
-  CONVEX_SITE_URL: 'https://prod-fixture-123.convex.site', HLX_APP_ORIGIN: target.app,
+  CONVEX_SITE_URL: 'https://' + production.convex + '.convex.site', HLX_APP_ORIGIN: target.app,
   HLX_MEDIA_PUBLIC_ORIGIN: target.media, HLX_MEDIA_HOST: '127.0.0.1', HLX_MEDIA_PORT: '3051',
   HLX_SOURCE_BUCKET: target.originals, HLX_OUTPUT_BUCKET: target.renditions, HLX_R2_ENDPOINT: target.endpoint,
   HLX_R2_ACCESS_KEY_ID: 'access-fixture', HLX_R2_SECRET_ACCESS_KEY: 'fixture-secret',
@@ -53,6 +53,7 @@ test('production dashboard settings accept only the eight documented public valu
   const template = parseEnv(readFileSync('infra/production-dashboard.env.example', 'utf8'))
   expect(Object.keys(template).sort()).toEqual(Object.keys(dashboard).sort())
   expect(template.PUBLIC_HLX_MEDIA_ORIGIN).toBe(target.media)
+  expect(template.PUBLIC_CONVEX_URL).toBe(dashboard.PUBLIC_CONVEX_URL)
   expect(() => checkDashboard(template, target)).toThrow()
   expect(() => checkDashboard({ ...dashboard, PATH: '/usr/bin' }, target)).not.toThrow()
   expect(() => checkDashboard({ ...dashboard, PUBLIC_EXTRA: 'fixture' }, target)).toThrow('PUBLIC_EXTRA')
@@ -61,10 +62,12 @@ test('production dashboard settings accept only the eight documented public valu
 test('the production service template requires separate provider assignments and credentials', () => {
   const template = parseEnv(readFileSync('infra/production-media.env.example', 'utf8'))
   expect(Object.keys(template).sort()).toEqual(Object.keys(runner).sort())
+  expect(template.CONVEX_URL).toBe(runner.CONVEX_URL)
+  expect(template.CONVEX_SITE_URL).toBe(runner.CONVEX_SITE_URL)
   expect(() => checkRunner(template, true, target)).toThrow()
   expect(() => checkRunner(template, false, target)).toThrow()
   for (const key of [
-    'FIREBASE_PROJECT_ID', 'CONVEX_URL', 'CONVEX_SITE_URL', 'HLX_MEDIA_SERVICE_TOKEN', 'HLX_PLAYBACK_SECRET',
+    'FIREBASE_PROJECT_ID', 'HLX_MEDIA_SERVICE_TOKEN', 'HLX_PLAYBACK_SECRET',
     'HLX_EDGE_METADATA_TOKEN', 'HLX_R2_ACCESS_KEY_ID', 'HLX_R2_SECRET_ACCESS_KEY',
   ] as const) {
     expect(template[key]).toBe('')
@@ -88,6 +91,7 @@ test('reserving a production Convex deployment isolates both URLs before other p
 test('missing or mixed production settings fail before runner or dashboard startup', () => {
   expect(productionReady({ ...target, convex: '' })).toBe(false)
   expect(productionReady({ ...target, convex: staging.convex })).toBe(false)
+  expect(productionReady({ ...target, convex: 'next-goldfish-589' })).toBe(false)
   expect(productionReady({ ...target, firebase: staging.firebase })).toBe(false)
   expect(() => checkDashboard(dashboard, target)).not.toThrow()
   expect(() => checkRunner(runner, true, target)).not.toThrow()

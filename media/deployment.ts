@@ -9,7 +9,7 @@ export const staging = {
 }
 
 export const production = {
-  convex: '',
+  convex: 'wry-hamster-217',
   firebase: '',
   firebaseAppId: '',
   firebaseWebKeySha256: '',

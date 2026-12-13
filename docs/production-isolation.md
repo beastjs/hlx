@@ -1,17 +1,17 @@
 # Production isolation
 
-**December 13, 2026 · Production provisioning pending.** A slot was freed after the `re-up` team reached its 40-deployment limit. The default production deployment for `hlx` still needs to be confirmed. The staging and personal deployments remain in use. Keep all beta accounts, videos, API keys and embed URLs on staging. A production deployment requires new resources and the live checks below.
+**December 13, 2026 · Convex production confirmed.** The default production deployment for `re-up/hlx` is [`wry-hamster-217`](https://dashboard.convex.dev/d/wry-hamster-217). Production startup remains disabled pending separate Firebase and R2 configuration. Keep all beta accounts, videos, API keys and embed URLs on staging.
 
 ## Inventory
 
-The staging runner reported both services active. Cloudflare returned Worker-not-found for both proposed production names. Its bucket list contained only the three staging HLX buckets. The Firebase inventory showed one HLX project. The production column describes proposed settings.
+The staging runner reported both services active. Cloudflare returned Worker-not-found for both proposed production names. Its bucket list contained only the three staging HLX buckets. The Firebase inventory showed one HLX project. Only the Convex assignment is confirmed for production. The other production entries are planned.
 
 | Resource | Staging | Production plan |
 | --- | --- | --- |
 | Dashboard and embeds | `https://hlx.phtn458.workers.dev`, built in `dist/` | `https://hlx-production.phtn458.workers.dev`, built in `dist-production/` |
 | Media Worker | `https://hlx-media-staging.phtn458.workers.dev` | `https://hlx-media-production.phtn458.workers.dev` |
 | Firebase | `hlx-1202` | New project, web app, API key and authorized dashboard domain |
-| Convex | Dev `wooden-sockeye-108` | New production deployment. Pair its `.convex.cloud` and `.convex.site` URLs. Exclude personal dev `next-goldfish-589`. |
+| Convex | Dev `wooden-sockeye-108` | Default production `wry-hamster-217`. Use the [verified URL pair](#convex-deployment-selection). |
 | Storage | `hlx-staging-originals`, `hlx-staging-renditions` | `hlx-production-originals`, `hlx-production-renditions` with a dedicated bucket-scoped access key |
 | Linux runner | `rzsh`, user service `hlx-media`, loopback port 3050 | Separate service account, checkout and environment file, loopback port 3051 |
 | Tunnel | `hlx-origin-staging.livesnapsnow.com`, service `hlx-media-tunnel` | New tunnel and connector token for `hlx-origin-production.livesnapsnow.com` |
@@ -32,13 +32,20 @@ On December 13, `bash scripts/verify-production-units.sh` passed on Linux with s
 
 ## Convex deployment selection
 
-Resolving `re-up:hlx:prod` with the installed CLI can provision the default deployment if it is missing, even with `dashboard --no-open`. Use this reference only when ready to provision. Keep `.env.local` on personal dev. Record the assigned production name in [the deployment settings](../media/deployment.ts) before configuring services.
+The Convex CLI confirmed that `wry-hamster-217` belongs to team `re-up`, project `hlx`, and that `convex dashboard --no-open --prod` resolves to that deployment. The existing deployment was reused. No functions, settings or data were pushed during verification. Keep `.env.local` on personal dev `next-goldfish-589`.
+
+| Setting | Production value |
+| --- | --- |
+| Dashboard `PUBLIC_CONVEX_URL` and runner `CONVEX_URL` | `https://wry-hamster-217.convex.cloud` |
+| Runner `CONVEX_SITE_URL` for HTTP actions | `https://wry-hamster-217.convex.site` |
+
+Both hosts passed TLS verification. The cloud root returned HTTP 200 and the HTTP actions root returned 404. Application requests still need verification after deploying HLX functions.
 
 The [isolation tests](../media/isolation.test.ts) cover the interval between reserving Convex and configuring Firebase and R2. Both production URLs are reserved immediately. The staging runner rejects either one, and the production backend, dashboard and runner remain disabled while other provider settings are missing.
 
 ## Configuration before deployment
 
-1. Record the new Convex deployment name, Firebase project ID and web app ID in [the public deployment settings](../media/deployment.ts). Set `firebaseWebKeySha256` and `r2AccessIdSha256` to lowercase SHA-256 hex digests of the provisioned web API key and R2 access key ID, respectively, without a trailing newline in the input. Review the actual provider assignments before accepting the fingerprints. Never commit private keys, tokens or environment files.
+1. Keep the verified Convex deployment name and add the new Firebase project ID and web app ID in [the public deployment settings](../media/deployment.ts). Set `firebaseWebKeySha256` and `r2AccessIdSha256` to lowercase SHA-256 hex digests of the provisioned web API key and R2 access key ID, respectively, without a trailing newline in the input. Review the actual provider assignments before accepting the fingerprints. Never commit private keys, tokens or environment files.
 2. Give production Convex its own `FIREBASE_PROJECT_ID`, `HLX_ENVIRONMENT=production` and `HLX_MEDIA_SERVICE_TOKEN`. Use a fresh 32-byte random value encoded as 64 lowercase hexadecimal characters for each runner credential. Prefix the service token with `prod_service_`, the edge metadata token with `prod_edge_` and the playback secret with `prod_playback_`. The runner shares the service token only with its Convex deployment and the edge token only with its Worker. Keep webhook signing secrets, alert tokens and backup credentials independent.
 3. Supply the runner variables from [the preflight checks](../media/preflight.ts) through the production service manager. Use `HLX_ENVIRONMENT=production` and start with `bun --no-env-file media/container.ts --production`. For webhook configuration place `configure-webhook` before `--production`. The [staging example](../.env.media.example) uses staging buckets and port 3050. Point the new tunnel only at `127.0.0.1:3051`. Install the origin check on both runners before connecting the production tunnel. The forwarded origin detects routing mistakes and is independent of bearer authentication.
 4. Copy the [dashboard template](../infra/production-dashboard.env.example) to the ignored file `.env.dashboard.production` and fill the eight approved public values. The production build rejects extra keys and disables automatic loading of other environment files. Use the production web app's Firebase configuration, `PUBLIC_CONVEX_URL` and `PUBLIC_HLX_MEDIA_ORIGIN`. The public docs read the same media origin. The downloadable uploader requires both the key and the origin.
