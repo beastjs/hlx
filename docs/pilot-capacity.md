@@ -1,8 +1,8 @@
 # Staging capacity rehearsal
 
-**December 13, 2026 · Hold new invitations.** A short video queued behind a long one crossed the five-minute stall threshold. The subsequent [playback fix](pilot-acceptance.md#playback-reliability-staging-verification) passed single and paired Chrome checks. The updated runner passed a [local rehearsal](#local-runner-rehearsal). Schedule long uploads separately until processing and cleanup pass the mixed workload on staging.
+**December 13, 2026 · Staging passed the mixed workload.** The [updated runner](#staging-runner-verification) kept the short video's queue time below two seconds while a long video processed. All five Chrome plays finished. The [invitation criteria](#invitation-criteria) still apply, and production isolation, recovery and monitoring remain open.
 
-The test ran against the staging dashboard, media Worker, Linux runner and [Convex development deployment](https://dashboard.convex.dev/d/wooden-sockeye-108/logs) after the upload expiry milestone (`75b730d`). No production traffic or customer videos were used. Two isolated projects started empty with no webhook endpoints and the normal project limits. All times below use the Manila time zone.
+The original test ran against the staging dashboard, media Worker, Linux runner and [Convex development deployment](https://dashboard.convex.dev/d/wooden-sockeye-108/logs) after the upload expiry milestone (`75b730d`). No production traffic or customer videos were used. Two isolated projects started empty with no webhook endpoints and the normal project limits. All times below use the Manila time zone.
 
 ## Workload and results
 
@@ -88,11 +88,46 @@ B deleted its baseline video while A's long encode was running. The next read re
 - The available local Convex log sample covered 12:31:03–12:32:10 Manila time. Its 1,013 completions showed no errors or conflict retries. The sample excludes the start of the workload and final cleanup.
 - Both libraries ended empty with no alerts, open multipart uploads, stored objects or reserved bytes. We revoked both temporary keys.
 
-The host and network paths differ between runs. Repeat the [staging rehearsal](#repeat-the-rehearsal) before changing the invitation limit.
+The host and network paths differ between runs. Use the [Linux runner results](#staging-runner-verification) for the staging comparison.
+
+## Staging runner verification
+
+On December 13, 2026, we installed `media/container.ts` and `media/worker.ts` from `3b04a10` on the staging Linux runner. The installed files matched the commit and the health endpoint returned 204. The dashboard, media Worker, tunnel and Convex deployment stayed unchanged. We used the same two empty projects and the same input sizes as the original run. Neither project had a webhook endpoint.
+
+All four uploads returned 201. Every encode and cleanup finished on its first attempt. Queue and readiness measurements exclude client transfer. Cleanup runs from the asset's deletion timestamp to the cleanup job's completion.
+
+| Project and asset | Queue | Upload complete to ready | Delete to cleanup |
+| --- | ---: | ---: | ---: |
+| B · short baseline | 0.312 s | 14.029 s | 2.544 s |
+| A · short baseline | 1.014 s | 12.345 s | 3.419 s |
+| A · 29 min 50 s under load | 0.297 s | 76.155 s | 16.352 s |
+| B · 24 s under load | 1.687 s | 11.984 s | 3.505 s |
+
+The first two Chrome viewers started at 12:41:09. We opened both upload sessions, held B's final part until A was processing, then deleted B's first video. A's transfer took 30.472 seconds and B's took 38.436 seconds including the deliberate wait. The delete returned 204 in 669 ms and the next read returned 404.
+
+B's short clip waited **1.687 seconds** to start, down from 418.167 seconds in the original run. Cleanup of B's first video took **2.544 seconds**, down from 416.945 seconds. Both finished while A's long video was still processing.
+
+Chrome 158.0.8127.108 reached `ended` at 24.067 seconds on all five plays. One viewer in the first pair recorded one waiting event and recovered. The other four plays had no waits. The two paired rounds and single play recorded 97 HTTP 200 media responses, no failed requests and no page errors.
+
+Project A's player error count stayed at zero. B's count stayed at one from an earlier test. Each owner read the first and last private segments of each video. All four cross-project reads returned 404.
+
+We timed authenticated limits checks through the public API, waiting three seconds between pairs. The two initial requests took 1,930 and 2,273 ms. All 58 requests from the start of mixed uploads through private playback verification succeeded.
+
+| Mixed workload | Requests | Median | p95 | Maximum | Highest rolling p95 over 20 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Both projects | 58 | 875 ms | 1,328 ms | 1,642 ms | 1,328 ms |
+| A | 29 | 924 ms | 1,338 ms | 1,642 ms | 1,328 ms |
+| B | 29 | 844 ms | 1,239 ms | 1,263 ms | 1,239 ms |
+
+Twelve more checks during teardown and two final checks succeeded. Across all 74 requests, including the two initial reads, the highest rolling p95 was 1,930 ms.
+
+From 12:40:25 through 12:43:55, the [Convex staging log stream](https://dashboard.convex.dev/d/wooden-sockeye-108/logs) recorded 1,800 completions with no function errors. All 755 HTTP action responses returned 200. Only `mediaAssets:recordPlayback` retried, with seven automatic conflict retries and 106 non-retry completions. The 72-hour Insights count for that mutation was 39 retried calls both before and after the run.
+
+Before teardown A held 929 output objects and B held 30. Deleting the remaining three videos retired the public lookup with HTTP 404. Both projects finished with empty libraries, no active alerts, no reservations, zero storage usage, no R2 objects and no open multipart uploads. The queue was empty and the runner remained healthy with no automatic restarts.
 
 ## Invitation criteria
 
-The original staging runner handled one cleanup and one encode in sequence. Two simultaneous short transfers worked in this sample. Treat that as the tested ceiling for supervised rehearsals. The follow-up playback check covered up to two viewers. This run exercised the duration limit with one rendition. It cannot establish throughput for 2 GB files, long 1080p sources, larger libraries or more viewers.
+The tested workload covered two concurrent uploads, two Chrome viewers and one cleanup. The long source used a single rendition and lasted 29 minutes 50 seconds. These results do not establish throughput for 2 GB files, long 1080p sources, larger libraries or more viewers.
 
 The five-minute queue threshold follows the [existing alert scan](../convex/mediaAlerts.ts). The remaining thresholds are proposed operating limits. Operators decide when to pause invitations.
 
@@ -104,7 +139,7 @@ The five-minute queue threshold follows the [existing alert scan](../convex/medi
 | Storage checks | The 95th percentile of the last 20 authenticated limits requests exceeds two seconds, or a request times out. |
 | Backend | An unresolved function failure, exhausted write conflict, cross-project read or leaked reservation appears. Investigate automatic retries separately. |
 
-Repeat the two-project test after resolving the failures. Verify complete playback with one and two viewers, normal cleanup under load and no active alerts before opening another invitation. Keep production isolation and recovery as separate [release requirements](v1-release-plan.md).
+If any threshold is crossed, resolve the failure and repeat the two-project test before expanding invitations. Keep production isolation, recovery and monitoring as separate [release requirements](v1-release-plan.md).
 
 ## Repeat the rehearsal
 

@@ -187,7 +187,13 @@ On December 13, 2026, staging dashboard version `88349701-5c44-4db0-bf98-124e512
 
 ## Queue verification on the local runner
 
-On December 13, 2026, the [local two-project rehearsal](pilot-capacity.md#local-runner-rehearsal) verified overlapping encodes, independent cleanup, Chrome playback and quota release. The build, type checks, 45 Convex tests, 19 media tests and two documentation tests passed. The [queue tests](../media/queue.test.ts) cover concurrency limits, shutdown, failed jobs, pagination, lost leases and uncertain writes. Staging verification remains open.
+On December 13, 2026, the [local two-project rehearsal](pilot-capacity.md#local-runner-rehearsal) verified overlapping encodes, independent cleanup, Chrome playback and quota release. The [queue tests](../media/queue.test.ts) cover concurrency limits, shutdown, failed jobs, pagination, lost leases and uncertain writes.
+
+## Queue verification on staging
+
+On December 13, 2026, Linux runner revision `3b04a10` passed the [two-project workload](pilot-capacity.md#staging-runner-verification). The second project's short video was ready in 11.984 seconds while the first project's long video processed. All five Chrome plays finished. All four videos passed private playback and cross-project checks. Cleanup left no stored objects, open multipart uploads, reservations or active alerts in either project.
+
+The build, type checks, 45 Convex tests, 19 media tests and two documentation tests passed. To roll back this runner change, drain active jobs, restore `media/container.ts` and `media/worker.ts` from `933a038`, restart `hlx-media` and verify HTTP 204 on `/internal/health`. Resume separate scheduling for long uploads if rolled back.
 
 ## Release checklist
 
