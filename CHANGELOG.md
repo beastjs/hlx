@@ -4,6 +4,7 @@ All notable changes to `hlx` will be recorded here.
 
 ## [Unreleased]
 
+- Configure the production Firebase dashboard app and Google sign-in. Pin the web key fingerprint and reserve the project for production.
 - Reserve three private production R2 buckets and prevent both media runners from using the backup bucket.
 - Restrict production dashboard builds to the eight approved public settings and ignore unrelated environment files.
 - Add separate production runner and tunnel service definitions, a production environment template and Linux verification in CI.

@@ -17,7 +17,7 @@ function requireSettings(env: Settings, expected: Record<string, string>) {
 }
 
 export function checkDashboard(env: Settings, target = production) {
-  if (!productionReady(target)) throw new Error('Provision and review production Firebase and Convex IDs first.')
+  if (!productionReady(target)) throw new Error('Verify the production Convex and Firebase assignments and the R2 access key fingerprint first.')
   const expected = {
     PUBLIC_HLX_MEDIA_ORIGIN: target.media,
     PUBLIC_CONVEX_URL: 'https://' + target.convex + '.convex.cloud',
@@ -53,7 +53,7 @@ export function checkRunner(env: Settings, productionMode: boolean, target = pro
     return
   }
 
-  if (!productionReady(target)) throw new Error('Provision and review production Firebase and Convex IDs first.')
+  if (!productionReady(target)) throw new Error('Verify the production Convex and Firebase assignments and the R2 access key fingerprint first.')
   requireSettings(env, {
     HLX_ENVIRONMENT: 'production',
     HLX_APP_ORIGIN: target.app,

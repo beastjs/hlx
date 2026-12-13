@@ -10,9 +10,9 @@ export const staging = {
 
 export const production = {
   convex: 'wry-hamster-217',
-  firebase: '',
-  firebaseAppId: '',
-  firebaseWebKeySha256: '',
+  firebase: 'hlx-production-phtn',
+  firebaseAppId: '1:693641912913:web:0d65d6fe77645ef8304e70',
+  firebaseWebKeySha256: '505cce74189ea73d094368e692b288ab9c422125c55f7b083fa8fd3a9a0a8348',
   r2AccessIdSha256: '',
   app: 'https://hlx-production.phtn458.workers.dev',
   media: 'https://hlx-media-production.phtn458.workers.dev',

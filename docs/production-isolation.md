@@ -1,22 +1,30 @@
 # Production isolation
 
-**December 13, 2026 · Convex production confirmed.** The default production deployment for `re-up/hlx` is [`wry-hamster-217`](https://dashboard.convex.dev/d/wry-hamster-217). Production startup remains disabled pending separate Firebase and R2 configuration. Keep all beta accounts, videos, API keys and embed URLs on staging.
+**December 14, 2026 · Production Firebase and storage provisioned.** The default production deployment for `re-up/hlx` is [`wry-hamster-217`](https://dashboard.convex.dev/d/wry-hamster-217). Production startup is still blocked until a dedicated R2 access key is scoped, verified and pinned. Keep all beta accounts, videos, API keys and embed URLs on staging.
 
 ## Inventory
 
-The staging runner reported both services active. Cloudflare returned Worker-not-found for both proposed production names. The Convex deployment and three R2 buckets are provisioned. The production dashboard, media Worker, runner, tunnel, backup job and alert delivery still need live setup.
+The staging runner reported both services active. Cloudflare returned Worker-not-found for both proposed production names. The Convex deployment, Firebase project, web app and three R2 buckets are provisioned. The production dashboard, media Worker, runner, tunnel, backup job and alert delivery still need live setup.
 
 | Resource | Staging | Production plan |
 | --- | --- | --- |
 | Dashboard and embeds | `https://hlx.phtn458.workers.dev`, built in `dist/` | `https://hlx-production.phtn458.workers.dev`, built in `dist-production/` |
 | Media Worker | `https://hlx-media-staging.phtn458.workers.dev` | `https://hlx-media-production.phtn458.workers.dev` |
-| Firebase | `hlx-1202` | New project, web app, API key and authorized dashboard domain |
+| Firebase | `hlx-1202` | [`hlx-production-phtn`](https://console.firebase.google.com/project/hlx-production-phtn/overview) with [Google sign-in configured](#production-firebase-verification) |
 | Convex | Dev `wooden-sockeye-108` | Default production `wry-hamster-217`. Use the [verified URL pair](#convex-deployment-selection). |
 | Storage | `hlx-staging-originals`, `hlx-staging-renditions` | `hlx-production-originals`, `hlx-production-renditions` provisioned. Dedicated bucket-scoped access key pending. |
 | Linux runner | `rzsh`, user service `hlx-media`, loopback port 3050 | Separate service account, checkout and environment file, loopback port 3051 |
 | Tunnel | `hlx-origin-staging.livesnapsnow.com`, service `hlx-media-tunnel` | New tunnel and connector token for `hlx-origin-production.livesnapsnow.com` |
 | Backups | `hlx-staging-convex-backup` writes encrypted exports to `hlx-staging-convex-backups` | Private bucket `hlx-production-convex-backups` provisioned. Separate backup job, deployment key, encryption identity, retention policy and restore drill pending. Protect originals independently. |
 | Alerts | Staging uptime cron and `hlx-uptime-notify-staging` | Separate probes, relay credential, recipients and response owner. The staging probe only runs on the staging deployment. |
+
+## Production Firebase verification
+
+On December 14, 2026, Firebase reported **HLX Production Dashboard** as active in project `hlx-production-phtn`. Its web app ID is `1:693641912913:web:0d65d6fe77645ef8304e70`. The [deployment settings](../media/deployment.ts) pin the project, app ID and web API key fingerprint. The web API key differs from staging. Keep the actual SDK configuration in the ignored `.env.dashboard.production`.
+
+[Google sign-in](https://firebase.google.com/docs/auth/web/google-signin) was enabled with the HLX brand and the approved support contact. The provider had an OAuth client configured. Both the Firebase admin configuration and the client API reported only the production dashboard (`hlx-production.phtn458.workers.dev`) and the two Firebase project domains (`hlx-production-phtn.firebaseapp.com` and `hlx-production-phtn.web.app`). No beta accounts were copied. Verify the interactive sign-in flow, token refresh and project membership after the dashboard and backend are deployed.
+
+To reconstruct a local configuration, copy the [dashboard template](../infra/production-dashboard.env.example) to `.env.dashboard.production` and fill the one blank field from the production web app's SDK settings. Confirm its SHA-256 fingerprint matches the reviewed assignment. The R2 access key fingerprint is still pending, so the production build remains disabled.
 
 ## Production R2 verification
 
@@ -51,10 +59,10 @@ The [isolation tests](../media/isolation.test.ts) cover the interval between res
 
 ## Configuration before deployment
 
-1. Keep the verified Convex deployment name and add the new Firebase project ID and web app ID in [the public deployment settings](../media/deployment.ts). Set `firebaseWebKeySha256` and `r2AccessIdSha256` to lowercase SHA-256 hex digests of the provisioned web API key and R2 access key ID, respectively, without a trailing newline in the input. Review the actual provider assignments before accepting the fingerprints. Never commit private keys, tokens or environment files.
+1. Keep the verified Convex and Firebase assignments in [the public deployment settings](../media/deployment.ts). Create a production R2 credential with object read and write access limited to the two media buckets. Verify its permissions before setting `r2AccessIdSha256` to the lowercase SHA-256 hex digest of its access key ID without a trailing newline. Never commit private keys, tokens or environment files.
 2. Give production Convex its own `FIREBASE_PROJECT_ID`, `HLX_ENVIRONMENT=production` and `HLX_MEDIA_SERVICE_TOKEN`. Use a fresh 32-byte random value encoded as 64 lowercase hexadecimal characters for each runner credential. Prefix the service token with `prod_service_`, the edge metadata token with `prod_edge_` and the playback secret with `prod_playback_`. The runner shares the service token only with its Convex deployment and the edge token only with its Worker. Keep webhook signing secrets, alert tokens and backup credentials independent.
 3. Supply the runner variables from [the preflight checks](../media/preflight.ts) through the production service manager. Use `HLX_ENVIRONMENT=production` and start with `bun --no-env-file media/container.ts --production`. For webhook configuration place `configure-webhook` before `--production`. The [staging example](../.env.media.example) uses staging buckets and port 3050. Point the new tunnel only at `127.0.0.1:3051`. Install the origin check on both runners before connecting the production tunnel. The forwarded origin detects routing mistakes and is independent of bearer authentication.
-4. Copy the [dashboard template](../infra/production-dashboard.env.example) to the ignored file `.env.dashboard.production` and fill the eight approved public values. The production build rejects extra keys and disables automatic loading of other environment files. Use the production web app's Firebase configuration, `PUBLIC_CONVEX_URL` and `PUBLIC_HLX_MEDIA_ORIGIN`. The public docs read the same media origin. The downloadable uploader requires both the key and the origin.
+4. Use the [verified dashboard settings](#production-firebase-verification). The production build requires exactly eight public values and disables automatic loading of other environment files. The public docs read the same media origin. The downloadable uploader requires both the key and the origin.
 5. After the IDs are provisioned, build and inspect the two Worker packages without publishing.
 
    ```sh

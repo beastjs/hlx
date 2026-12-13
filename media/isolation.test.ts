@@ -10,14 +10,14 @@ import { createR2Ingest } from './r2-ingest'
 import { createProjectCapacity } from './quota'
 
 const target = {
-  ...production, firebase: 'firebase-fixture', firebaseAppId: '1:123:web:abc',
+  ...production,
   firebaseWebKeySha256: digest('web-fixture'), r2AccessIdSha256: digest('access-fixture'),
 }
 const dashboard = {
   PUBLIC_HLX_MEDIA_ORIGIN: target.media, PUBLIC_CONVEX_URL: 'https://' + production.convex + '.convex.cloud',
   PUBLIC_FIREBASE_PROJECT_ID: target.firebase, PUBLIC_FIREBASE_APP_ID: target.firebaseAppId,
-  PUBLIC_FIREBASE_AUTH_DOMAIN: 'firebase-fixture.firebaseapp.com', PUBLIC_FIREBASE_API_KEY: 'web-fixture',
-  PUBLIC_FIREBASE_STORAGE_BUCKET: 'firebase-fixture.firebasestorage.app', PUBLIC_FIREBASE_MESSAGING_SENDER_ID: '123',
+  PUBLIC_FIREBASE_AUTH_DOMAIN: target.firebase + '.firebaseapp.com', PUBLIC_FIREBASE_API_KEY: 'web-fixture',
+  PUBLIC_FIREBASE_STORAGE_BUCKET: target.firebase + '.firebasestorage.app', PUBLIC_FIREBASE_MESSAGING_SENDER_ID: target.firebaseAppId.split(':')[1]!,
 }
 const runner = {
   HLX_ENVIRONMENT: 'production', FIREBASE_PROJECT_ID: target.firebase, CONVEX_URL: dashboard.PUBLIC_CONVEX_URL,
@@ -51,9 +51,7 @@ test('the production dashboard, tunnel and runner must agree on the environment'
 
 test('production dashboard settings accept only the eight documented public values', () => {
   const template = parseEnv(readFileSync('infra/production-dashboard.env.example', 'utf8'))
-  expect(Object.keys(template).sort()).toEqual(Object.keys(dashboard).sort())
-  expect(template.PUBLIC_HLX_MEDIA_ORIGIN).toBe(target.media)
-  expect(template.PUBLIC_CONVEX_URL).toBe(dashboard.PUBLIC_CONVEX_URL)
+  expect(template).toEqual({ ...dashboard, PUBLIC_FIREBASE_API_KEY: '' })
   expect(() => checkDashboard(template, target)).toThrow()
   expect(() => checkDashboard({ ...dashboard, PATH: '/usr/bin' }, target)).not.toThrow()
   expect(() => checkDashboard({ ...dashboard, PUBLIC_EXTRA: 'fixture' }, target)).toThrow('PUBLIC_EXTRA')
@@ -62,12 +60,13 @@ test('production dashboard settings accept only the eight documented public valu
 test('the production service template requires separate provider assignments and credentials', () => {
   const template = parseEnv(readFileSync('infra/production-media.env.example', 'utf8'))
   expect(Object.keys(template).sort()).toEqual(Object.keys(runner).sort())
+  expect(template.FIREBASE_PROJECT_ID).toBe(production.firebase)
   expect(template.CONVEX_URL).toBe(runner.CONVEX_URL)
   expect(template.CONVEX_SITE_URL).toBe(runner.CONVEX_SITE_URL)
   expect(() => checkRunner(template, true, target)).toThrow()
   expect(() => checkRunner(template, false, target)).toThrow()
   for (const key of [
-    'FIREBASE_PROJECT_ID', 'HLX_MEDIA_SERVICE_TOKEN', 'HLX_PLAYBACK_SECRET',
+    'HLX_MEDIA_SERVICE_TOKEN', 'HLX_PLAYBACK_SECRET',
     'HLX_EDGE_METADATA_TOKEN', 'HLX_R2_ACCESS_KEY_ID', 'HLX_R2_SECRET_ACCESS_KEY',
   ] as const) {
     expect(template[key]).toBe('')
@@ -86,6 +85,16 @@ test('reserving a production Convex deployment isolates both URLs before other p
   expect(() => checkRunner({ CONVEX_SITE_URL: runner.CONVEX_SITE_URL }, false, reserved)).toThrow()
   expect(() => checkDashboard(dashboard, reserved)).toThrow()
   expect(() => checkRunner(runner, true, reserved)).toThrow()
+})
+
+test('the production Firebase assignment alone cannot enable media access', () => {
+  const pending = { ...production, r2AccessIdSha256: '' }
+  expect(production.firebaseWebKeySha256).toMatch(/^[a-f0-9]{64}$/)
+  expect(productionReady(pending)).toBe(false)
+  expect(() => checkRunner(runner, true, pending)).toThrow('R2')
+  expect(() => checkDashboard(dashboard, pending)).toThrow('R2')
+  expect(() => checkRunner({ FIREBASE_PROJECT_ID: production.firebase }, false, pending)).toThrow()
+  expect(backendMatches({ CONVEX_CLOUD_URL: runner.CONVEX_URL, FIREBASE_PROJECT_ID: production.firebase }, pending)).toBe(false)
 })
 
 test('missing or mixed production settings fail before runner or dashboard startup', () => {
