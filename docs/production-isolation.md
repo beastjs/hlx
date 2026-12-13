@@ -4,7 +4,7 @@
 
 ## Inventory
 
-The staging runner reported both services active. Cloudflare returned Worker-not-found for both proposed production names. The Convex backend, Firebase project, web app and three R2 buckets are provisioned. The production dashboard, media Worker, tunnel, backup job and alert delivery still need live setup.
+The staging runner reported both services active. Cloudflare returned Worker-not-found for both proposed production names. The Convex backend, Firebase project, web app and three R2 buckets are provisioned. The Cloudflare tunnel is provisioned. The production dashboard, media Worker, public routing, backup job and alert delivery still need live setup.
 
 | Resource | Staging | Production plan |
 | --- | --- | --- |
@@ -14,7 +14,7 @@ The staging runner reported both services active. Cloudflare returned Worker-not
 | Convex | Dev `wooden-sockeye-108` | Default production `wry-hamster-217`. Use the [verified URL pair](#convex-deployment-selection). |
 | Storage | `hlx-staging-originals`, `hlx-staging-renditions` | `hlx-production-originals`, `hlx-production-renditions` provisioned. The [production media key](#production-r2-verification) is limited to these two buckets. |
 | Linux runner | `rzsh`, user service `hlx-media`, loopback port 3050 | System service `hlx-media-production` on `rzsh`, dynamic user `hlx-media-prod`, loopback port 3051 |
-| Tunnel | `hlx-origin-staging.livesnapsnow.com`, service `hlx-media-tunnel` | New tunnel and connector token for `hlx-origin-production.livesnapsnow.com` |
+| Tunnel | `hlx-origin-staging.livesnapsnow.com`, service `hlx-media-tunnel` | [`hlx-media-production`](#production-cloudflare-tunnel) for `hlx-origin-production.livesnapsnow.com`, upstream `127.0.0.1:3051` |
 | Backups | `hlx-staging-convex-backup` writes encrypted exports to `hlx-staging-convex-backups` | Private bucket `hlx-production-convex-backups` provisioned. Separate backup job, deployment key, encryption identity, retention policy and restore drill pending. Protect originals independently. |
 | Alerts | Staging uptime cron and `hlx-uptime-notify-staging` | Separate probes, relay credential, recipients and response owner. The staging probe only runs on the staging deployment. |
 
@@ -75,7 +75,7 @@ On December 14, 2026 at 05:04:06 Manila time, `hlx-media-production.service` sta
 - Only `127.0.0.1:3051` was listening for production. Health returned 204. Missing or staging media origin headers returned 403, as did requests from the staging dashboard. The production dashboard preflight returned 204 with its own allowed origin. Unauthenticated edge delivery returned 401.
 - Two read-only Convex lookups through the running service returned 401 for an invalid project key and 404 for a random playback ID. Through 05:06 the service had zero restarts and no logged queue or API failures. Both staging services stayed active with health 204 on port 3050.
 
-Run [the private service check](../scripts/verify-production-runner.sh) on the host with `bash scripts/verify-production-runner.sh` or pipe it to `bash -s` over SSH. Automatic startup at boot remains disabled for this rehearsal. The production tunnel unit is absent.
+Run [the private service check](../scripts/verify-production-runner.sh) on the host with `bash scripts/verify-production-runner.sh` or pipe it to `bash -s` over SSH. Automatic startup at boot remains disabled for this rehearsal.
 
 ### Two-way origin verification
 
@@ -94,6 +94,21 @@ Run `bash scripts/verify-production-runner.sh --before-tunnel` on the Linux host
 The named staging tunnel returned 204 for health and 403 for a production marker. The public staging Worker returned 401 even with a caller-supplied production marker. A published beta playback passed lookup, master and variant playlist, initialization file and first segment checks. The marker detects routing errors. Project credentials and playback grants remain necessary for protected operations.
 
 If rollback is needed, restore the saved staging media directory at `~/hlx/.origin-gCuEAfXw/previous` on `phtn` and restart only the staging user service before reverting the Worker to `0866a9b9-38bb-45d0-8230-82be6be70662`. Keep production routing closed and repeat both checks after any change.
+
+### Production Cloudflare Tunnel
+
+On December 14, 2026, after both origin guards passed, Cloudflare account `phtn` created the [remotely managed tunnel](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/get-started/create-remote-tunnel-api/) `hlx-media-production` (`56767722-2ba0-4ea9-a7d1-a609f5550728`). Configuration version 1 was read back from Cloudflare.
+
+| Ingress | Destination |
+| --- | --- |
+| `hlx-origin-production.livesnapsnow.com` | `http://127.0.0.1:3051` |
+| Any other hostname | `http_status:404` |
+
+The connector token matched the tunnel and account. Keep the operator copy in `~/.config/hlx/production-cloudflared.token` (0600). The [system unit](../infra/hlx-media-tunnel-production.service) uses a separate dynamic user and loads the connector credential through systemd. It receives no runner settings. The Linux amd64 `cloudflared` binary on the host matched the published digest for [2026.12.0](https://github.com/cloudflare/cloudflared/releases/tag/2026.12.0). Both production unit definitions passed systemd verification.
+
+At provisioning the production hostname returned NXDOMAIN. No DNS record or public Worker was published. The existing staging tunnel remained healthy with four connections and its original upstream on port 3050.
+
+After installing and starting the system connector, run [the tunnel check](../scripts/verify-production-tunnel.sh) on Linux with `bash scripts/verify-production-tunnel.sh`. It checks systemd isolation, runner health and the connector’s [local metrics](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/monitor-tunnels/metrics/) on `127.0.0.1:20251`. Confirm the production tunnel reports healthy in Cloudflare and repeat the origin checks. Public hostname and Worker requests require separate verification when routing opens.
 
 ## Convex deployment selection
 
