@@ -5,8 +5,9 @@ if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(playbackId)
     || !/^[12]$/.test(viewers) || !/^[1-5]$/.test(rounds)) {
   throw new Error('Use bun run pilot:playback <staging playback ID> [1–2 viewers] [1–5 rounds]')
 }
-const embed = 'https://hlx.phtn458.workers.dev/embed/' + playbackId
-const media = 'https://hlx-media-staging.phtn458.workers.dev/'
+const local = process.argv[5] === '--local-recovery'
+const embed = (local ? 'http://127.0.0.1:34300' : 'https://hlx.phtn458.workers.dev') + '/embed/' + playbackId
+const media = local ? 'http://127.0.0.1:34301/' : 'https://hlx-media-staging.phtn458.workers.dev/'
 
 // Runs in the embed. A successful fetch or a final buffered frame alone cannot
 // tell us whether the player signalled completion to the application.
@@ -46,6 +47,10 @@ function observe(player) {
 
 async function runViewer(browser, round, viewer) {
   const page = await browser.newPage()
+  if (local) await page.route('**/*', route => {
+    const origin = new URL(route.request().url()).origin
+    return origin === new URL(embed).origin || origin === new URL(media).origin ? route.continue() : route.abort()
+  })
   const statuses = {}
   let pageErrors = 0
   let requestFailures = 0
@@ -76,7 +81,7 @@ async function runViewer(browser, round, viewer) {
 
 const browser = await chromium.launch({ channel: 'chrome' })
 try {
-  console.error('Testing the staging embed in Chrome ' + browser.version())
+  console.error('Testing the ' + (local ? 'local recovery' : 'staging') + ' embed in Chrome ' + browser.version())
   for (let round = 1; round <= Number(rounds); round++) {
     await Promise.all(Array.from({ length: Number(viewers) }, (_, i) => runViewer(browser, round, i + 1)))
   }

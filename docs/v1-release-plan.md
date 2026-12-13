@@ -8,7 +8,7 @@ Keep the pilot's MP4 input limits, single processing region, private previews, a
 
 ## Starting point
 
-P01–P08 passed on staging. The first beta went well. Since `v0.1.0-beta.1`, the repo has gained a redesigned dashboard, staging uptime emails, and [encrypted Convex backups with a restore drill](pilot-recovery.md). The restore drill covered database records. Recovery of the original video files still needs evidence.
+P01–P08 passed on staging. The first beta went well. Since `v0.1.0-beta.1`, the repo has gained a redesigned dashboard, staging uptime emails, and [encrypted Convex backups with a restore drill](pilot-recovery.md). The first drill covered database records. A [local media restore](pilot-recovery.md#local-media-restore-and-dashboard-rollback) also verified original files and regenerated playback.
 
 ## 1. Beta 2 — verified on staging
 
@@ -43,7 +43,8 @@ P01–P08 passed on staging. The first beta went well. Since `v0.1.0-beta.1`, th
 - [x] **Keep the queue moving.** The [runner](../media/container.ts) processes two encodes alongside cleanup. In the [staging rehearsal](pilot-capacity.md#staging-runner-verification), a short clip started in 1.687 seconds and cleanup finished in 2.544 seconds during a long encode. All five Chrome plays finished. Keep the [invitation criteria](pilot-capacity.md#invitation-criteria) in place.
 - [x] **Prepare production isolation.** The [inventory and local checks](production-isolation.md) cover the dashboard, media Worker, Firebase, Convex, R2, runner, tunnel, credentials, backups and alerts. Separate build outputs and environment checks passed with synthetic settings.
 - [ ] **Verify live isolation after provisioning.** Confirm actual permissions, routing and credential rejection with the [live checklist](production-isolation.md#live-verification-still-required). Keep beta assets and links on staging unless a migration is agreed.
-- [ ] **Prove recovery.** Set recovery-time and data-loss targets. Restore a test project and its original media in isolation, recover or regenerate HLS, and play the existing embed. Check revoked access, deleted assets, quota, and pending webhooks before enabling writes. Time the drill and rehearse application rollback.
+- [x] **Prove recovery in isolation.** Two [local drills](pilot-recovery.md#local-media-restore-and-dashboard-rollback) recovered an original video, regenerated HLS and played the original embed. Both verified revocations, deletion, quota, pending webhook deduplication and dashboard rollback.
+- [ ] **Verify live recovery after provisioning.** Protect originals and security changes independently of the database snapshot. Rehearse recovery with provider-backed storage, managed keys and a representative library against the [proposed targets](pilot-recovery.md#recovery-targets).
 - [ ] **Monitor the actual service.** Extend the staging health probes with a known published playback check, a controlled upload-to-ready check, and alerts for stale backups and failed cleanup. Exercise a failure and recovery and record who responds.
 
 ## 4. V1 — invite the first production team
