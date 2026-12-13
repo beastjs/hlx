@@ -1,10 +1,10 @@
 # Production isolation
 
-**December 14, 2026 · Private production runner verified.** The default production deployment for `re-up/hlx` is [`wry-hamster-217`](https://dashboard.convex.dev/d/wry-hamster-217). The production dashboard build and both Worker dry runs passed. The backend is deployed and the [private runner](#private-runner-verification) is healthy. Both runners reject misrouted traffic. Public production routing remains closed. Keep all beta accounts, videos, API keys and embed URLs on staging.
+**December 14, 2026 · Private production tunnel connected.** The default production deployment for `re-up/hlx` is [`wry-hamster-217`](https://dashboard.convex.dev/d/wry-hamster-217). The production dashboard build and both Worker dry runs passed. The backend is deployed and the [private runner](#private-runner-verification) is healthy. Both runners reject misrouted traffic. Public production routing remains closed. Keep all beta accounts, videos, API keys and embed URLs on staging.
 
 ## Inventory
 
-The staging runner reported both services active. Cloudflare returned Worker-not-found for both proposed production names. The Convex backend, Firebase project, web app and three R2 buckets are provisioned. The Cloudflare tunnel is provisioned. The production dashboard, media Worker, public routing, backup job and alert delivery still need live setup.
+The staging runner reported both services active. Cloudflare returned Worker-not-found for both proposed production names. The Convex backend, Firebase project, web app and three R2 buckets are provisioned. The production Cloudflare tunnel is healthy with four connections. The production dashboard, media Worker, public routing, backup job and alert delivery still need live setup.
 
 | Resource | Staging | Production plan |
 | --- | --- | --- |
@@ -108,7 +108,11 @@ The connector token matched the tunnel and account. Keep the operator copy in `~
 
 At provisioning the production hostname returned NXDOMAIN. No DNS record or public Worker was published. The existing staging tunnel remained healthy with four connections and its original upstream on port 3050.
 
-After installing and starting the system connector, run [the tunnel check](../scripts/verify-production-tunnel.sh) on Linux with `bash scripts/verify-production-tunnel.sh`. It checks systemd isolation, runner health and the connector’s [local metrics](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/monitor-tunnels/metrics/) on `127.0.0.1:20251`. Confirm the production tunnel reports healthy in Cloudflare and repeat the origin checks. Public hostname and Worker requests require separate verification when routing opens.
+The Linux connector started at 05:14:07 Manila time on December 14 under `hlx-tunnel-prod`. The installed unit and binary matched their checksums. The staging user could read neither the root-only token nor the connector process environment. Both the runner and connector stayed active with zero restarts. Automatic startup at boot is disabled for both during rehearsal.
+
+Cloudflare and Linux reported four active production connections. The loopback readiness endpoint returned 200. The connector log confirmed that it loaded the production hostname and port 3051. Request and error counters were both zero. The production hostname still returned NXDOMAIN. Staging retained four connections on its own tunnel. Both origin checks and the published staging playback probe passed again after the connector started. All 94 tests passed (50 Convex, 41 media, three documentation).
+
+To repeat verification, run [the tunnel check](../scripts/verify-production-tunnel.sh) on Linux with `bash scripts/verify-production-tunnel.sh`. It checks systemd isolation, runner health and the connector’s [local metrics](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/monitor-tunnels/metrics/) on `127.0.0.1:20251`. Confirm the production tunnel reports healthy in Cloudflare and repeat the origin checks. Public hostname and Worker requests require separate verification when routing opens.
 
 ## Convex deployment selection
 
@@ -154,4 +158,4 @@ On December 14, the production build passed with the verified provider assignmen
 - Repeat the [two-runner origin check](#two-way-origin-verification) after routing changes. Review the independent backup writer's provider permissions before its first export.
 - Use disposable projects to exercise a production upload, private playback, publish and delete. Verify that staging asset counts, object inventories and quota reservations are unchanged. Check that a known beta embed still plays.
 - Verify that disposable staging Firebase credentials and project keys cannot access production. Check that staging playback grants and upload tokens cannot read or modify production media. Retire the disposable credentials after the run.
-- Verify the actual tunnel destination, runner health, deployment IDs and Worker bindings. Confirm a controlled failure alerts only the intended production recipient, then verify recovery. Record the revision, timestamps and cleanup results before opening invitations.
+- When routing opens, verify the production hostname through Cloudflare, runner health, deployment IDs and Worker bindings. Confirm both production services recover after a reboot before launch. Confirm a controlled failure alerts only the intended production recipient, then verify recovery. Record the revision, timestamps and cleanup results before opening invitations.
