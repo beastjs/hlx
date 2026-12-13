@@ -1,10 +1,10 @@
 # Production isolation
 
-**December 14, 2026 · Production backend deployed.** The default production deployment for `re-up/hlx` is [`wry-hamster-217`](https://dashboard.convex.dev/d/wry-hamster-217). The production dashboard build and both Worker dry runs passed. The production backend is deployed. The runner and public routes still need live verification. Keep all beta accounts, videos, API keys and embed URLs on staging.
+**December 14, 2026 · Private production runner verified.** The default production deployment for `re-up/hlx` is [`wry-hamster-217`](https://dashboard.convex.dev/d/wry-hamster-217). The production dashboard build and both Worker dry runs passed. The backend is deployed and the [private runner](#private-runner-verification) is healthy. Keep public routes closed until both environments reject misrouted traffic. Keep all beta accounts, videos, API keys and embed URLs on staging.
 
 ## Inventory
 
-The staging runner reported both services active. Cloudflare returned Worker-not-found for both proposed production names. The Convex backend, Firebase project, web app and three R2 buckets are provisioned. The production dashboard, media Worker, runner, tunnel, backup job and alert delivery still need live setup.
+The staging runner reported both services active. Cloudflare returned Worker-not-found for both proposed production names. The Convex backend, Firebase project, web app and three R2 buckets are provisioned. The production dashboard, media Worker, tunnel, backup job and alert delivery still need live setup.
 
 | Resource | Staging | Production plan |
 | --- | --- | --- |
@@ -13,7 +13,7 @@ The staging runner reported both services active. Cloudflare returned Worker-not
 | Firebase | `hlx-1202` | [`hlx-production-phtn`](https://console.firebase.google.com/project/hlx-production-phtn/overview) with [Google sign-in configured](#production-firebase-verification) |
 | Convex | Dev `wooden-sockeye-108` | Default production `wry-hamster-217`. Use the [verified URL pair](#convex-deployment-selection). |
 | Storage | `hlx-staging-originals`, `hlx-staging-renditions` | `hlx-production-originals`, `hlx-production-renditions` provisioned. The [production media key](#production-r2-verification) is limited to these two buckets. |
-| Linux runner | `rzsh`, user service `hlx-media`, loopback port 3050 | Separate service account, checkout and environment file, loopback port 3051 |
+| Linux runner | `rzsh`, user service `hlx-media`, loopback port 3050 | System service `hlx-media-production` on `rzsh`, dynamic user `hlx-media-prod`, loopback port 3051 |
 | Tunnel | `hlx-origin-staging.livesnapsnow.com`, service `hlx-media-tunnel` | New tunnel and connector token for `hlx-origin-production.livesnapsnow.com` |
 | Backups | `hlx-staging-convex-backup` writes encrypted exports to `hlx-staging-convex-backups` | Private bucket `hlx-production-convex-backups` provisioned. Separate backup job, deployment key, encryption identity, retention policy and restore drill pending. Protect originals independently. |
 | Alerts | Staging uptime cron and `hlx-uptime-notify-staging` | Separate probes, relay credential, recipients and response owner. The staging probe only runs on the staging deployment. |
@@ -42,7 +42,7 @@ The production checks used unique keys under `hlx-isolation-check/`. Separate mu
 
 Run `bun run production:verify-r2` from the operator machine to repeat the denied lists and object round trips. The [verifier](../scripts/verify-production-r2.ts) reads `HLX_R2_ACCESS_KEY_ID` and `HLX_R2_SECRET_ACCESS_KEY` from the owner-only file `~/.config/hlx/production-r2.env` (mode 0600). It ignores project environment files. If interrupted, check only the printed probe key for cleanup. For rotation, review the replacement token's bucket list in Cloudflare, then run `bun run production:verify-r2 --candidate` with the replacement pair before updating the pin. Keep the backup writer independent.
 
-The new pair has not been installed on Linux. Supply it only to the production runner through the root-owned file below. The [runner checks](../media/preflight.ts) reject the pinned access ID in staging and require it in production.
+The production pair is installed in the root-only runner configuration on Linux. The [runner checks](../media/preflight.ts) reject the pinned access ID in staging and require it in production.
 
 ## Production secrets
 
@@ -64,11 +64,20 @@ Use the [media runner](../infra/hlx-media-production.service) and [tunnel](../in
 
 On December 14, the Linux host passed [unit verification](../scripts/verify-production-units.sh) with systemd 262. The runner package uses the tracked media sources from `70546b0`, the Convex API client, the transcode helper and upload contract. Dependencies installed with `bun install --production --frozen-lockfile --ignore-scripts` in a separate directory. The Linux Bun 1.4.0 binary matched the SHA-256 of the corresponding npm distribution. FFmpeg reported H.264 and AAC encoding support. The production entry point imported successfully and rejected an unpinned R2 access ID. A Linux request with an invalid service token received 401 from the production backend. On a temporary loopback port, the packaged routes returned 403 for missing and staging origin markers and for the staging dashboard origin. A correct production marker reached bearer authentication and returned 401 without credentials.
 
-After starting the private service, run [the unprivileged runner check](../scripts/verify-production-runner.sh) on the host using `bash scripts/verify-production-runner.sh` or pipe the script into `bash -s` over SSH. It checks the systemd identity and sandbox, root-only configuration directory, loopback binding, health response and rejection of missing or incorrect origin and authorization headers. Verify provider access under a separate dynamic identity with the same environment file before starting the job pollers.
+The unit verifier uses an isolated filesystem and inert executables to validate both service definitions. The [environment test](../media/isolation.test.ts) rejected the unfilled template and accepted synthetic production settings.
 
-**Keep the production tunnel disconnected.** The installed staging runner on port 3050 returned 401 for an unauthenticated `/v1/limits` request carrying the production `HLX-Media-Origin`. It must return 403 for that marker before opening public production routes. Its own marker should continue to return 401 without a bearer token.
+### Private runner verification
 
-The unit verifier uses an isolated filesystem and inert executables to validate both service definitions. The [environment test](../media/isolation.test.ts) rejected the unfilled template and accepted synthetic production settings. Actual service startup and tunnel routing still require live verification.
+On December 14, 2026 at 05:04:06 Manila time, `hlx-media-production.service` started on `phtn` using release `70546b0`. The installer’s transient systemd check completed successfully before startup. It used the production environment under a separate dynamic identity to check the empty Convex queue and list a probe prefix in both production media buckets. No uploads or media jobs were created by the verification.
+
+- All 23 checksums matched the release files, installed unit and Bun binary. The release and binaries were root-owned and free of group or other write permissions.
+- The service ran as `hlx-media-prod` with a private temporary directory, protected home and system files, no effective capabilities and umask 0077. The staging user could read neither the root-only configuration nor the running process environment.
+- Only `127.0.0.1:3051` was listening for production. Health returned 204. Missing or staging media origin headers returned 403, as did requests from the staging dashboard. The production dashboard preflight returned 204 with its own allowed origin. Unauthenticated edge delivery returned 401.
+- Two read-only Convex lookups through the running service returned 401 for an invalid project key and 404 for a random playback ID. Through 05:06 the service had zero restarts and no logged queue or API failures. Both staging services stayed active with health 204 on port 3050.
+
+Run [the private service check](../scripts/verify-production-runner.sh) on the host with `bash scripts/verify-production-runner.sh` or pipe it to `bash -s` over SSH. Automatic startup at boot remains disabled for this rehearsal. The production tunnel unit is absent.
+
+**Keep the production tunnel disconnected.** Run `bash scripts/verify-production-runner.sh --before-tunnel` to check the staging runner as well. This check failed on port 3050. Staging returned 401 for both its own and the production `HLX-Media-Origin` on `/v1/limits`. Update the staging origin check and require 403 for the production marker while retaining 401 for unauthenticated requests with the staging marker.
 
 ## Convex deployment selection
 
@@ -111,7 +120,7 @@ On December 14, the production build passed with the verified provider assignmen
 
 ## Live verification still required
 
-- Verify media access from the installed production runner. Review the independent backup writer's provider permissions before its first export.
+- Pass the [two-runner origin check](#private-runner-verification) before connecting the production tunnel. Review the independent backup writer's provider permissions before its first export.
 - Use disposable projects to exercise a production upload, private playback, publish and delete. Verify that staging asset counts, object inventories and quota reservations are unchanged. Check that a known beta embed still plays.
 - Verify that disposable staging Firebase credentials and project keys cannot access production. Check that staging playback grants and upload tokens cannot read or modify production media. Retire the disposable credentials after the run.
 - Verify the actual tunnel destination, runner health, deployment IDs and Worker bindings. Confirm a controlled failure alerts only the intended production recipient, then verify recovery. Record the revision, timestamps and cleanup results before opening invitations.
