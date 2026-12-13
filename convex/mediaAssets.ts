@@ -1,8 +1,8 @@
 import { ConvexError, v } from 'convex/values'
-import type { Doc } from './_generated/dataModel'
-import { internalMutation, internalQuery, type MutationCtx } from './_generated/server'
+import type { Doc, Id } from './_generated/dataModel'
+import { internalMutation, internalQuery, mutation, type MutationCtx } from './_generated/server'
 import { resolveStalledEncode } from './mediaAlerts'
-import { assetId, assetView, getAsset, jobForAsset, projectAsset, projectId, publicAsset, queueMediaJob } from './mediaModel'
+import { assetId, assetView, getAsset, jobForAsset, projectAsset, projectId, publicAsset, queueMediaJob, type MediaDb } from './mediaModel'
 
 const output = v.union(v.object({ prefix: v.string(), projectId }), v.null())
 const pageSize = 50
@@ -20,14 +20,46 @@ export const privateOutput = internalQuery({
   },
 })
 
+async function publishedAsset(db: MediaDb, playbackId: string) {
+  const asset = await db.query('mediaAssets').withIndex('by_playback_id', index => index.eq('playbackId', playbackId)).unique()
+  return asset?.state === 'ready' && asset.deletedAt === null && asset.outputPrefix ? asset : null
+}
+
 export const publicOutput = internalQuery({
   args: { playbackId: v.string() },
   returns: output,
   handler: async ({ db }, { playbackId }) => {
-    const asset = await db.query('mediaAssets').withIndex('by_playback_id', index => index.eq('playbackId', playbackId)).unique()
-    return asset?.state === 'ready' && asset.deletedAt === null && asset.outputPrefix
-      ? { prefix: asset.outputPrefix, projectId: asset.projectId }
-      : null
+    const asset = await publishedAsset(db, playbackId)
+    return asset?.outputPrefix ? { prefix: asset.outputPrefix, projectId: asset.projectId } : null
+  },
+})
+
+async function addPlayback(db: MutationCtx['db'], projectId: Id<'projects'>, bytes: number, errors: number, cacheBytes: number) {
+  const day = new Date().toISOString().slice(0, 10)
+  const current = await db.query('mediaPlaybackDaily').withIndex('by_project_and_day', index => index.eq('projectId', projectId).eq('day', day)).unique()
+  const totals = {
+    bytes: (current?.bytes ?? 0) + bytes,
+    errors: (current?.errors ?? 0) + errors,
+    cacheBytes: (current?.cacheBytes ?? 0) + cacheBytes,
+  }
+  if (current) await db.patch('mediaPlaybackDaily', current._id, totals)
+  else await db.insert('mediaPlaybackDaily', { projectId, day, ...totals })
+}
+
+// Anonymous reports are advisory. Only an active public ID can select the
+// project, and concurrent viewers share a one-minute window per publication.
+export const reportEmbedFailure = mutation({
+  args: { playbackId: v.string(), reason: v.union(v.literal('lookup'), v.literal('player'), v.literal('stalled')) },
+  returns: v.null(),
+  handler: async ({ db }, { playbackId, reason }) => {
+    if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(playbackId)) return null
+    const asset = await publishedAsset(db, playbackId)
+    const now = Date.now()
+    if (!asset || (asset.lastEmbedFailureAt !== undefined && now - asset.lastEmbedFailureAt < 60_000)) return null
+    await db.patch('mediaAssets', asset._id, { lastEmbedFailureAt: now })
+    await addPlayback(db, asset.projectId, 0, 1, 0)
+    console.warn('Public playback failure', { assetId: asset.assetId, reason })
+    return null
   },
 })
 
@@ -38,15 +70,7 @@ export const recordPlayback = internalMutation({
     if ([bytes, errors, cacheBytes].some(value => !Number.isSafeInteger(value) || value < 0)) {
       throw new ConvexError('Invalid playback counters.')
     }
-    const day = new Date().toISOString().slice(0, 10)
-    const current = await db.query('mediaPlaybackDaily').withIndex('by_project_and_day', index => index.eq('projectId', projectId).eq('day', day)).unique()
-    const totals = {
-      bytes: (current?.bytes ?? 0) + bytes,
-      errors: (current?.errors ?? 0) + errors,
-      cacheBytes: (current?.cacheBytes ?? 0) + cacheBytes,
-    }
-    if (current) await db.patch('mediaPlaybackDaily', current._id, totals)
-    else await db.insert('mediaPlaybackDaily', { projectId, day, ...totals })
+    await addPlayback(db, projectId, bytes, errors, cacheBytes)
     return null
   },
 })
@@ -152,7 +176,7 @@ export const unpublishAsset = internalMutation({
     const asset = await projectAsset(db, projectId, assetId)
     if (!asset || asset.deletedAt !== null) return { kind: 'missing' } as const
     if (asset.state !== 'ready') return { kind: 'notReady' } as const
-    if (asset.playbackId) await db.patch('mediaAssets', asset._id, { playbackId: undefined })
+    if (asset.playbackId) await db.patch('mediaAssets', asset._id, { playbackId: undefined, lastEmbedFailureAt: undefined })
     return { kind: 'unpublished', asset: assetView({ ...asset, playbackId: undefined }) } as const
   },
 })

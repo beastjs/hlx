@@ -128,7 +128,7 @@ export const pages: DocPage[] = [
     sections: [
       { id: 'limits', title: 'Read current limits', paragraphs: ['Dashboard users and project keys share the same limits. A successful session creation consumes one upload. Resending chunks consumes no extra starts. Read `resetAt` as Unix milliseconds.'], code: checkKey },
       { id: 'capacity', title: 'Plan for processing', paragraphs: ['The beta defaults to 20 uploads per UTC hour and 10 GB of storage. Read the actual values for your project. Storage includes originals, encoded renditions and reservations. Deleting files can take time to release capacity.'], code: json({ usedUploads: 3, uploadLimit: 20, resetAt: 1797123600000, storageUsedBytes: 324000000, storageLimitBytes: 10000000000 }) },
-      { id: 'metrics', title: 'Read delivery metrics', paragraphs: ['Check upload-to-ready processing times and player errors. `deliveryBytes` combines `originBytes` and `cacheBytes`. Cache reports arrive asynchronously and may be incomplete during outages.'], code: shell(request('GET','metrics')) },
+      { id: 'metrics', title: 'Read delivery metrics', paragraphs: ['Check upload-to-ready processing times and player errors. `deliveryBytes` combines `originBytes` and `cacheBytes`. Cache reports arrive asynchronously and may be incomplete during outages.', '`playerErrors` includes reports from the dashboard and public embeds. An embed reports a lookup failure, a player error or 15 seconds without progress during playback. HLX counts at most one public report per playback ID per minute. Treat this as a troubleshooting signal because browser reports can be missing or duplicated.'], code: shell(request('GET','metrics')) },
     ],
   },
   {

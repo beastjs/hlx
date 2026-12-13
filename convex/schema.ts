@@ -46,6 +46,7 @@ export default defineSchema({
     uploadExpiresAt: v.optional(v.number()),
     deletedAt: v.union(v.number(), v.null()),
     playbackId: v.optional(v.string()),
+    lastEmbedFailureAt: v.optional(v.number()),
     outputPrefix: v.optional(v.string()),
     failureReason: v.optional(v.string()),
     readyAt: v.optional(v.number()),

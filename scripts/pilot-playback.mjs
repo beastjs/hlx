@@ -38,6 +38,7 @@ function observe(player) {
     player.addEventListener('waiting', () => { if (firstPlayingMs !== null) waits++ })
     player.addEventListener('error', () => finish('player-error'), { once: true })
     player.addEventListener('ended', () => finish('ended'), { once: true })
+    if (player.error) return finish('player-error')
     player.muted = true
     player.play().catch(() => finish('play-rejected'))
   })
@@ -60,13 +61,14 @@ async function runViewer(browser, round, viewer) {
   let outcome
   try {
     await page.goto(embed, { waitUntil: 'domcontentloaded', timeout: 15_000 })
-    outcome = await page.locator('hls-video').evaluate(observe, undefined, { timeout: 15_000 })
+    outcome = await page.locator('hlsjs-video').evaluate(observe, undefined, { timeout: 15_000 })
   } catch (error) {
     outcome = { result: 'probe-error', error: error.name }
   } finally {
     await page.close()
   }
-  const passed = outcome.result === 'ended' && outcome.firstPlayingMs !== null && !pageErrors
+  const passed = outcome.result === 'ended' && outcome.firstPlayingMs !== null && outcome.duration > 0
+    && Math.abs(outcome.position - outcome.duration) <= 0.1 && !pageErrors
     && !Object.keys(statuses).some(status => Number(status) >= 400)
   console.log(JSON.stringify({ round, viewer, ...outcome, statuses, requestFailures, pageErrors, passed }))
   if (!passed) process.exitCode = 1

@@ -1,13 +1,40 @@
+import { useEffect, useRef, useState } from 'octane'
 import '@videojs/html/video/player'
 import '@videojs/html/video/skin'
-import '@videojs/html/media/hls-video'
+import { monitorPlayback, type PlaybackFailure } from './lib/playback-monitor'
 import type { Playback } from './lib/pilot-client'
 
 module
-  interface Props { source: Playback; onPlaybackError?: () => void }
+  interface Props { source: Playback; onPlaybackError?: (reason: PlaybackFailure) => void }
 
 props { source, onPlaybackError }: Props
 
-video-player
-  video-skin
-    hls-video(src={source.manifestUrl} poster={source.posterUrl} playsinline preload="metadata" onError={onPlaybackError})
+setup
+  const [engine, setEngine] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const player = useRef<HTMLMediaElement | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void import('@videojs/html/media/hlsjs-video').then(() => {
+      if (active) setEngine('ready');
+    }).catch(() => {
+      if (active) {
+        setEngine('failed');
+        onPlaybackError?.('player');
+      }
+    });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (engine === 'ready' && player.current && onPlaybackError) {
+      return monitorPlayback(player.current, onPlaybackError);
+    }
+  }, [engine, source.manifestUrl, onPlaybackError]);
+
+if engine === 'ready'
+  video-player
+    video-skin
+      hlsjs-video(ref={player} src={source.manifestUrl} poster={source.posterUrl} playsinline preload="metadata")
+else
+  p(role="status") #{engine === 'failed' ? 'Could not load the player. Reload to try again.' : 'Loading video…'}

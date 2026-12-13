@@ -106,6 +106,12 @@ function mediaUrl(path: string) {
   return new URL(path, mediaApiOrigin)
 }
 
+export function reportEmbedFailure(playbackId: string, reason: 'lookup' | 'player' | 'stalled') {
+  if (!convexUrl) return
+  void new ConvexHttpClient(convexUrl).mutation(api.mediaAssets.reportEmbedFailure, { playbackId, reason })
+    .catch(() => console.warn('Could not report public playback failure.'))
+}
+
 export async function publicPlayback(playbackId: string, signal?: AbortSignal) {
   return checked<Playback>(await fetch(mediaUrl(`/v1/playbacks/${encodeURIComponent(playbackId)}`), { signal }))
 }

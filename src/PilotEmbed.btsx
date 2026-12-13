@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'octane'
-import { publicPlayback, type Playback } from './lib/pilot-client'
+import { publicPlayback, reportEmbedFailure, type Playback } from './lib/pilot-client'
 import PilotPlayer from './PilotPlayer.btsx'
 
 module
@@ -14,13 +14,15 @@ setup
   useEffect(() => {
     const controller = new AbortController();
     void publicPlayback(playbackId, controller.signal).then(setSource).catch(() => {
-      if (!controller.signal.aborted) setError('This video is unavailable.');
+      if (controller.signal.aborted) return;
+      setError('This video is unavailable.');
+      reportEmbedFailure(playbackId, 'lookup');
     });
     return () => controller.abort();
   }, [playbackId]);
 
 main.embed-page
   if source
-    PilotPlayer(source={source})
+    PilotPlayer(source={source} onPlaybackError={(reason: 'player' | 'stalled') => reportEmbedFailure(playbackId, reason)})
   else
     p(role="status") #{error || 'Loading video…'}

@@ -1,6 +1,6 @@
 # Staging capacity rehearsal
 
-**December 13, 2026 · Hold new invitations.** Two projects could upload simultaneously. A short video queued behind a long one crossed the five-minute stall threshold. Chrome failed to signal playback completion even with a single viewer. Keep the existing pilot under supervision and schedule long uploads separately until the checks below pass.
+**December 13, 2026 · Hold new invitations.** A short video queued behind a long one crossed the five-minute stall threshold. The subsequent [playback fix](pilot-acceptance.md#playback-reliability-staging-verification) passed single and paired Chrome checks. The measurements below describe the original run. Schedule long uploads separately until processing and cleanup pass the mixed workload.
 
 The test ran against the staging dashboard, media Worker, Linux runner and [Convex development deployment](https://dashboard.convex.dev/d/wooden-sockeye-108/logs) after the upload expiry milestone (`75b730d`). No production traffic or customer videos were used. Two isolated projects started empty with no webhook endpoints and the normal project limits. All times below use the Manila time zone.
 
@@ -49,7 +49,7 @@ Chrome 158.0.8127.108 opened the staging embed in separate browser contexts. The
 
 None of these 20 attempts signalled `ended`. One additional navigation interrupted during the change of probes is excluded. The native video reported a duration of 24.066666 seconds and a buffered end of 24.023219 seconds. A separate single-viewer control serving the same HLS files from local copies reproduced the stall. Live network delivery is unnecessary to reproduce that symptom. The cause of the earlier mid-video error is unconfirmed.
 
-The project's player error count stayed at zero. The dashboard [reports private preview errors](../src/PilotProject.btsx), while the [public embed](../src/PilotEmbed.btsx) supplies no error callback. Use browser measurements when evaluating public playback.
+The project's player error count stayed at zero during this run. At that point only private previews reported errors. [Public reporting](p02-foundation.md#playback-errors) now covers player errors, lookup failures and prolonged stalls. Keep browser checks for playback completion.
 
 ### Storage checks and Convex
 
@@ -69,7 +69,7 @@ Between 01:08:44 and 01:18:52 the deployment-wide Convex stream contained 3,646 
 
 ## Invitation criteria
 
-The [runner](../media/container.ts) handles one cleanup and one encode in sequence. Two simultaneous short transfers worked in this sample. Treat that as the tested ceiling for supervised rehearsals. There is no demonstrated error-free public viewing capacity yet. This run exercised the duration limit with one rendition. It cannot establish throughput for 2 GB files, long 1080p sources, larger libraries or more viewers.
+The [runner](../media/container.ts) handles one cleanup and one encode in sequence. Two simultaneous short transfers worked in this sample. Treat that as the tested ceiling for supervised rehearsals. The follow-up playback check covered up to two viewers. This run exercised the duration limit with one rendition. It cannot establish throughput for 2 GB files, long 1080p sources, larger libraries or more viewers.
 
 The five-minute queue threshold follows the [existing alert scan](../convex/mediaAlerts.ts). The remaining thresholds are proposed operating limits. Operators decide when to pause invitations.
 
@@ -100,7 +100,7 @@ Repeat the two-project test after resolving the failures. Verify complete playba
    bun run pilot:timing "$ASSET_A" "$ASSET_B"
    ```
 
-4. Publish only A's short test video. Use the returned playback ID and installed Chrome to run one or two viewers in independent contexts. The last argument selects one to five rounds. Begin the mixed uploads once both viewers start playing. The command prints one JSON result per viewer per round and exits nonzero on a failed run. Use a short reference video because each play has a 90-second budget.
+4. Publish only A's short test video. Use the returned playback ID and installed Chrome to run one or two viewers in independent contexts. The last argument selects one to five rounds. Begin the mixed uploads once both viewers start playing. The command prints one JSON result per viewer per round and exits nonzero on a failed run. It requires an actual `ended` event near the reported duration. Review waiting events and failed requests even when the player recovers. Use a short reference video because each play has a 90-second budget.
 
    ```sh
    bun run pilot:playback "$PLAYBACK_ID" 2 2

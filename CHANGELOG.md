@@ -4,6 +4,7 @@ All notable changes to `hlx` will be recorded here.
 
 ## [Unreleased]
 
+- Fix Chrome playback stopping just before the end of a video. Load the Video.js HLS.js adapter when opening a preview or embed. Count public playback failures and prolonged stalls in project metrics.
 - Add staging checks for upload queue time, readiness, cleanup delay and Chrome playback completion. Record the two-project capacity results and invitation criteria.
 - Expire unfinished uploads after 24 hours of inactivity. Keep storage reserved until cleanup succeeds and let owners retry failed cleanup from Alerts.
 - Publish the HLX developer guide at `/docs` with searchable API and playback references, downloadable Bun examples for uploads and signed webhooks, and example tests in CI.

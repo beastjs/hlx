@@ -34,6 +34,12 @@ After unpublishing, the old playback lookup immediately returns 404. Replace any
 
 `deliveryBytes` is the sum of `originBytes` and `cacheBytes`. The media Worker reports cache hits to the runner in the background, and the runner updates the owning project's daily Convex counters. The Worker can keep serving cached video if the runner is temporarily unavailable. Delivery reports made during that period may be missed.
 
+## Playback errors
+
+`GET /v1/metrics` includes `playback.playerErrors` for the current seven UTC dates. The dashboard uses the authenticated asset error endpoint. The public player sends a best-effort report to Convex when the public lookup fails, the player fails or the playhead stops moving for 15 seconds during attempted playback. Pausing and reaching the end stop the timer.
+
+The anonymous mutation accepts only the public playback ID and one of `lookup`, `player` or `stalled`. It verifies that the asset is ready and still public, derives the owning project, and increments the error count without changing delivery bytes. Look for **Public playback failure** and the asset ID in Convex logs. Retired, unknown and deleted IDs do not count. A player instance reports once, and repeated reports for the same playback ID count at most once per minute across viewers. Browser reports can be missed or forged. Use them for diagnosis and confirm failures with the [Chrome playback check](pilot-capacity.md#repeat-the-rehearsal).
+
 ## Upload expiry
 
 An unfinished upload expires 24 hours after creation or its last valid part transfer. A valid new part or an identical retry restarts the clock. Reading status, listing assets and sending conflicting bytes do not extend the session. After expiry, part requests return HTTP 404. Start a new upload and use the new asset ID and credentials. Completed uploads have no inactivity deadline.

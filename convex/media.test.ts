@@ -2,7 +2,7 @@
 
 import { convexTest } from 'convex-test'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { internal } from './_generated/api'
+import { api, internal } from './_generated/api'
 import schema from './schema'
 
 const modules = import.meta.glob(['./**/*.ts', '!./**/*.test.ts'])
@@ -233,4 +233,48 @@ test('HTTP store requires a service bearer token and uses a fixed allowlist', as
   const accepted = await request('awaitingUpload', serviceToken)
   expect(accepted.status).toBe(200)
   expect(await accepted.json()).toBe(true)
+})
+
+test('public reports are scoped to the current publication and count at most once per minute', async () => {
+  vi.useFakeTimers()
+  const today = Date.UTC(2026, 11, 13)
+  vi.setSystemTime(today)
+  const { t, projectId } = await setup()
+  const other = await t.mutation(internal.projects.create, { name: 'Other', ownerFirebaseUid: 'other' })
+  const id = '626967e7-4729-47a9-9c39-0249d463e4ab'
+  const next = 'a4a1cebb-4739-4200-b236-8cb21b9307ca'
+  const target = { projectId, assetId: payload.assetId }
+  const report = (playbackId: string) => t.mutation(api.mediaAssets.reportEmbedFailure, { playbackId, reason: 'player' })
+  const metrics = async (project = projectId) => (await t.query(internal.mediaAssets.projectMetrics, { projectId: project, today })).playback
+
+  await t.run(async ({ db }) => {
+    const asset = await db.query('mediaAssets').unique()
+    await db.patch('mediaAssets', asset!._id, { state: 'ready', outputPrefix: 'test/' })
+  })
+  await report(id)
+  expect((await metrics()).playerErrors).toBe(0)
+  await t.mutation(internal.mediaAssets.publishAsset, { ...target, playbackId: id })
+  await t.mutation(internal.mediaAssets.recordPlayback, { projectId, bytes: 50, errors: 1, cacheBytes: 10 })
+  await expect(t.mutation(api.mediaAssets.reportEmbedFailure, {
+    playbackId: id, reason: 'player', projectId: other,
+  } as never)).rejects.toThrow()
+  await report(id)
+  await t.mutation(api.mediaAssets.reportEmbedFailure, { playbackId: id, reason: 'stalled' })
+  const first = await t.run(async ({ db }) => (await db.query('mediaAssets').unique())!.lastEmbedFailureAt!)
+  vi.setSystemTime(first + 59_999)
+  await report(id)
+  expect(await metrics()).toEqual({ originBytes: 50, cacheBytes: 10, deliveryBytes: 60, playerErrors: 2 })
+  vi.setSystemTime(first + 60_000)
+  await report(id)
+  expect((await metrics()).playerErrors).toBe(3)
+  await t.mutation(internal.mediaAssets.unpublishAsset, target)
+  await t.mutation(internal.mediaAssets.publishAsset, { ...target, playbackId: next })
+  await report(id)
+  expect((await metrics()).playerErrors).toBe(3)
+  await report(next)
+  await t.mutation(internal.mediaAssets.deleteAsset, { ...target, jobId: 'delete' })
+  vi.setSystemTime(first + 121_000)
+  await report(next)
+  expect((await metrics()).playerErrors).toBe(4)
+  expect((await metrics(other)).playerErrors).toBe(0)
 })

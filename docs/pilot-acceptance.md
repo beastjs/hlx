@@ -175,6 +175,16 @@ The [two-project staging run](pilot-capacity.md) completed all four uploads and 
 
 The build, type checks, 44 Convex tests, 9 media tests and 2 docs tests passed. The timing sampler tracked the queued job through cleanup. The new Chrome check returned a failing exit code on staging and correctly distinguished a simulated player error from a completed play in local checks.
 
+### Playback reliability staging verification
+
+On December 13, 2026, staging dashboard version `88349701-5c44-4db0-bf98-124e512cedc1` switched public embeds and private previews to the Video.js HLS.js adapter. The adapter loads when the player opens. Convex dev `wooden-sockeye-108` added `mediaAssets:reportEmbedFailure`. The Linux runner, media Worker and encoding settings stayed unchanged.
+
+- **End of stream.** With the same local HLS files, Chrome rejected the previous engine's attempt to set the MediaSource duration below the highest presentation timestamp. It never reached `endOfStream()` and the playhead stopped at 23.986 s. The new adapter completed at 24.067 s. A silent portrait fixture also finished.
+- **Segment recovery.** A delayed failure of segment 8 caused the previous engine to stop at 15.309 s. The replacement recovered and finished. A separate single HTTP 503 was retried successfully. Repeated 503s on that segment produced a stall report. These simulations reproduce a possible failure path. The original [capacity test](pilot-capacity.md#playback) did not establish what caused its mid-video error.
+- **Live playback.** Chrome 158.0.8127.108 completed all five full plays of the 24-second fixture, one alone and four in two paired rounds. The first pair played while another 13,222,421-byte upload completed. Three plays recorded waiting events and one recorded a failed network request. All reached `ended` at the reported duration with no player errors. Playwright WebKit 27.2 also completed one play. Both the private preview and the public embed passed seeking to 20 seconds, pausing for 16 seconds, resuming, finishing and replaying in Chrome.
+- **Reporting.** The project error count stayed at zero during normal playback. Two browser-local 404 responses for the master playlist produced two Convex calls, one logged failure and exactly one additional error in `GET /v1/metrics`. [Reporting limits](p02-foundation.md#playback-errors)
+- **Verification.** The build, type checks, 45 Convex tests, 12 media tests and two documentation tests passed. The Chrome probe now checks that the final position is within 100 ms of the reported duration when `ended` fires. Deleting both test assets retired the public lookup with HTTP 404 and left the project with zero storage usage, no R2 objects and no open multipart uploads.
+
 ## Release checklist
 
 - [x] From the Wrangler-deployed dashboard, a Firebase user can sign in, see their Convex projects, and reload a protected deep link. A token expired during use is refreshed, and signing out clears the protected view. Another project’s data is inaccessible in Convex and through the media API.
