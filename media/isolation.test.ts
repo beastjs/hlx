@@ -73,6 +73,18 @@ test('the production service template requires separate provider assignments and
   expect(() => checkRunner(template, true, target)).not.toThrow()
 })
 
+test('reserving a production Convex deployment isolates both URLs before other providers are ready', () => {
+  const reserved = { ...target, firebase: '', firebaseAppId: '', firebaseWebKeySha256: '', r2AccessIdSha256: '' }
+  const beta = { CONVEX_CLOUD_URL: 'https://' + staging.convex + '.convex.cloud', FIREBASE_PROJECT_ID: staging.firebase }
+  expect(productionReady(reserved)).toBe(false)
+  expect(backendMatches(beta, reserved)).toBe(true)
+  expect(backendMatches({ ...beta, CONVEX_CLOUD_URL: runner.CONVEX_URL }, reserved)).toBe(false)
+  expect(() => checkRunner({ CONVEX_URL: runner.CONVEX_URL }, false, reserved)).toThrow()
+  expect(() => checkRunner({ CONVEX_SITE_URL: runner.CONVEX_SITE_URL }, false, reserved)).toThrow()
+  expect(() => checkDashboard(dashboard, reserved)).toThrow()
+  expect(() => checkRunner(runner, true, reserved)).toThrow()
+})
+
 test('missing or mixed production settings fail before runner or dashboard startup', () => {
   expect(productionReady({ ...target, convex: '' })).toBe(false)
   expect(productionReady({ ...target, convex: staging.convex })).toBe(false)

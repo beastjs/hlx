@@ -1,6 +1,6 @@
 # Production isolation
 
-**December 13, 2026 · Production provisioning blocked.** Convex reported that the `re-up` team reached its 40-deployment limit while resolving the default production deployment for `hlx`. No production deployment was created. A slot or an approved alternative project with capacity is needed. The staging and personal deployments remain in use. Keep all beta accounts, videos, API keys and embed URLs on staging. A production deployment requires new resources and the live checks below.
+**December 13, 2026 · Production provisioning pending.** A slot was freed after the `re-up` team reached its 40-deployment limit. The default production deployment for `hlx` still needs to be confirmed. The staging and personal deployments remain in use. Keep all beta accounts, videos, API keys and embed URLs on staging. A production deployment requires new resources and the live checks below.
 
 ## Inventory
 
@@ -29,6 +29,12 @@ Use the [media runner](../infra/hlx-media-production.service) and [tunnel](../in
 5. To roll back, stop the production tunnel, drain the runner and stop it. Restore the previous production release, repeat the health and routing checks and restore the tunnel only after they pass. Leave the staging units and configuration untouched.
 
 On December 13, `bash scripts/verify-production-units.sh` passed on Linux with systemd 262. The check uses an isolated filesystem and inert executables to validate both service definitions. The [environment test](../media/isolation.test.ts) rejected the unfilled template and accepted synthetic production settings. Actual service startup and tunnel routing still require live verification.
+
+## Convex deployment selection
+
+Resolving `re-up:hlx:prod` with the installed CLI can provision the default deployment if it is missing, even with `dashboard --no-open`. Use this reference only when ready to provision. Keep `.env.local` on personal dev. Record the assigned production name in [the deployment settings](../media/deployment.ts) before configuring services.
+
+The [isolation tests](../media/isolation.test.ts) cover the interval between reserving Convex and configuring Firebase and R2. Both production URLs are reserved immediately. The staging runner rejects either one, and the production backend, dashboard and runner remain disabled while other provider settings are missing.
 
 ## Configuration before deployment
 
