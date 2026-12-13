@@ -4,6 +4,7 @@ All notable changes to `hlx` will be recorded here.
 
 ## [Unreleased]
 
+- Require matching media origins on staging and production API and playback routes. Check both directions before connecting the production tunnel.
 - Pin the verified production R2 media access ID fingerprint, reject it in staging and add a repeatable storage permission check.
 - Configure the production Firebase dashboard app and Google sign-in. Pin the web key fingerprint and reserve the project for production.
 - Reserve three private production R2 buckets and prevent both media runners from using the backup bucket.

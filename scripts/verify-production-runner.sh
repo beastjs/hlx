@@ -44,9 +44,15 @@ check 404 "/v1/playbacks/$(cat /proc/sys/kernel/random/uuid)" -H "HLX-Media-Orig
 echo 'Production runner passed systemd, loopback, origin, authentication and Convex checks.'
 
 if [[ ${1:-} == --before-tunnel ]]; then
+  playback="/media/public/$(cat /proc/sys/kernel/random/uuid)/master.m3u8"
+  check 403 "$playback" -H "HLX-Media-Origin: $staging"
+  check 404 "$playback" -H "HLX-Media-Origin: $origin"
   port=3050
   check 204 /internal/health
+  check 403 /v1/limits
   check 401 /v1/limits -H "HLX-Media-Origin: $staging"
   check 403 /v1/limits -H "HLX-Media-Origin: $origin"
+  check 403 "$playback" -H "HLX-Media-Origin: $origin"
+  check 404 "$playback" -H "HLX-Media-Origin: $staging"
   echo 'Both runners rejected the other environment’s origin.'
 fi

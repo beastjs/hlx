@@ -1,12 +1,13 @@
-import { production } from './deployment'
+import { production, staging } from './deployment'
 
 export const edgeOriginHeader = 'HLX-Media-Origin'
 
 // Detect a tunnel routed to the wrong service. This is a routing check only.
-// Older staging Workers and local clients may omit the marker during rollout.
+// Both deployed Workers overwrite the marker. Local development can omit it.
 export function acceptsEdgeOrigin(request: Request, mediaOrigin: string) {
   const forwarded = request.headers.get(edgeOriginHeader)
-  return forwarded === mediaOrigin || (forwarded === null && mediaOrigin !== production.media)
+  if (forwarded !== null) return forwarded === mediaOrigin
+  return mediaOrigin !== staging.media && mediaOrigin !== production.media
 }
 
 export const edgeTokenHeader = 'HLX-Edge-Metadata-Token'

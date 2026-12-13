@@ -138,7 +138,12 @@ test('an edge routed to the other runner is refused before media access', () => 
   expect(acceptsEdgeOrigin(from(staging.media), target.media)).toBe(false)
   expect(acceptsEdgeOrigin(from(target.media), staging.media)).toBe(false)
   expect(acceptsEdgeOrigin(from(target.media), target.media)).toBe(true)
-  expect(acceptsEdgeOrigin(new Request('https://runner.invalid'), target.media)).toBe(false)
+  expect(acceptsEdgeOrigin(from(staging.media), staging.media)).toBe(true)
+  const direct = new Request('https://runner.invalid')
+  expect(acceptsEdgeOrigin(direct, target.media)).toBe(false)
+  expect(acceptsEdgeOrigin(direct, staging.media)).toBe(false)
+  expect(acceptsEdgeOrigin(direct, 'http://127.0.0.1:3050')).toBe(true)
+  expect(acceptsEdgeOrigin(from(staging.media + ', ' + target.media), staging.media)).toBe(false)
 })
 
 test('the production backup bucket is outside both media runners', async () => {

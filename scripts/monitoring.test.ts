@@ -1,12 +1,26 @@
 import { afterEach, expect, mock, setSystemTime, spyOn, test } from 'bun:test'
 import backup from '../infra/staging-convex-backup'
 import relay from '../infra/staging-uptime-notify'
-import { staging } from '../media/deployment'
+import mediaWorker from '../infra/media-tunnel-worker'
+import { production, staging } from '../media/deployment'
+import { edgeOriginHeader } from '../media/edge-headers'
 import { probePlayback, probeUpload } from '../media/staging-probes'
 
 afterEach(() => {
   mock.restore()
   setSystemTime()
+})
+
+test('the staging Worker overwrites a supplied production marker before forwarding', async () => {
+  const send = spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 401 }))
+  const request = new Request(staging.media + '/v1/limits', { headers: { [edgeOriginHeader]: production.media } })
+  const response = await mediaWorker.fetch(request, {
+    HLX_MEDIA_UPSTREAM: staging.upstream, HLX_DASHBOARD_ORIGIN: staging.app,
+  }, {} as never)
+  expect(response.status).toBe(401)
+  const forwarded = send.mock.calls[0]![0] as Request
+  expect(forwarded.url).toBe(staging.upstream + '/v1/limits')
+  expect(forwarded.headers.get(edgeOriginHeader)).toBe(staging.media)
 })
 
 const now = Date.parse('2026-12-13T03:30:00+08:00')
