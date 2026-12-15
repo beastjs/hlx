@@ -9,6 +9,19 @@ The [HLX build plan](docs/build-plan.md) describes the video hosting platform.
 The [pilot acceptance checklist](docs/pilot-acceptance.md) breaks the pilot into
 assignable tasks with dependencies and pass criteria.
 
+## Live streaming
+
+Run `bun install`, then `bun run live:setup` once. Start a test broadcast with
+`bun run live:demo` and open [HLX Live](http://127.0.0.1:3080). To publish from
+OBS, stop the demo and run `bun run live` for a temporary stream key.
+Use [project mode](docs/live-streaming.md#run-project-channels) for persistent
+channels, owner-managed keys and forced disconnects. For encrypted OBS publishing,
+see the [RTMPS setup and staging checks](docs/rtmps-ingest.md). Run
+`bun run live:smoke:rtmps` to rehearse with a disposable certificate and key.
+Live playback remains local to the relay.
+
+## Video on demand
+
 ```bash
 bun install
 bun run dev

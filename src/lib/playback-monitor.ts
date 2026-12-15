@@ -1,4 +1,4 @@
-type Player = EventTarget & Pick<HTMLMediaElement, 'paused' | 'ended' | 'currentTime' | 'error'>
+type Player = EventTarget & Pick<HTMLMediaElement, 'paused' | 'ended' | 'currentTime'> & { readonly error: { message: string } | null }
 export type PlaybackFailure = 'player' | 'stalled'
 
 // A stalled stream can leave the player waiting forever without firing error.

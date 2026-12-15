@@ -4,6 +4,9 @@ All notable changes to `hlx` will be recorded here.
 
 ## [Unreleased]
 
+- Add TLS-only RTMPS publishing for project channels, an OBS server address in the dashboard and an encrypted publishing rehearsal with revocation checks.
+- Let project owners create live channels and issue, rotate or revoke stream keys. Disconnect retired publishers while keeping the viewer link stable.
+- Add a local live channel with RTMP publishing, a rotating stream key, HLS playback, automatic viewer reconnection and a two-viewer Chrome rehearsal.
 - Require matching media origins on staging and production API and playback routes. Check both directions before connecting the production tunnel.
 - Pin the verified production R2 media access ID fingerprint, reject it in staging and add a repeatable storage permission check.
 - Configure the production Firebase dashboard app and Google sign-in. Pin the web key fingerprint and reserve the project for production.

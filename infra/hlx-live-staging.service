@@ -1,0 +1,19 @@
+[Unit]
+Description=HLX staging RTMPS ingest
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=exec
+WorkingDirectory=%h/.local/share/hlx-live/current
+EnvironmentFile=%h/.config/hlx/live-staging.env
+ExecStart=%h/.bun/bin/bun --no-env-file live/server.ts --rtmps
+NoNewPrivileges=yes
+UMask=0077
+KillMode=control-group
+TimeoutStopSec=20s
+Restart=on-failure
+RestartSec=15s
+
+[Install]
+WantedBy=default.target

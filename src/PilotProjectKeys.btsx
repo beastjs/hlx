@@ -107,12 +107,11 @@ setup
     } finally { setBusy(false); }
   }
 
-  async function copy() {
-    if (!issued) return;
+  async function copy(value: string, label: string) {
     try {
-      await navigator.clipboard.writeText(issued.token);
-      setStatus('Token copied.');
-    } catch { setStatus('Select and copy the token manually.'); }
+      await navigator.clipboard.writeText(value);
+      setStatus(label + ' copied.');
+    } catch { setStatus('Select and copy the ' + label.toLowerCase() + ' manually.'); }
   }
 
   const editing = busy || Boolean(editor || issued);
@@ -140,8 +139,10 @@ section.tools.key-manager(aria-label="Project credentials")
         p Save this token now. You won’t see it again once you leave this screen.
       div.key-secret
         code #{issued.token}
-        button.secondary(type="button" onClick={copy}) Copy token
-      p.note Key ID · #{issued.id}
+        button.secondary(type="button" onClick={() => { if (issued) void copy(issued.token, 'Token'); }}) Copy token
+      div.key-actions
+        p.note Key ID · #{issued.id}
+        button.text-link(type="button" onClick={() => { if (issued) void copy(issued.id, 'API key ID'); }}) Copy key ID
       if issued.previous
         p Update and test your integration before revoking #{issued.previous.name || issued.previous.id}. You can also revoke it later from Active keys.
       div.key-actions
@@ -166,7 +167,9 @@ section.tools.key-manager(aria-label="Project credentials")
         li.data-row
           div.key-info
             strong #{key.name || 'Unnamed key'}
-            code #{key.id}
+            div.key-actions
+              code #{key.id}
+              button.text-link(type="button" aria-label={'Copy API key ID for ' + (key.name || key.id)} onClick={() => void copy(key.id, 'API key ID')}) Copy key ID
             p.note Created #{dateFormat.format(key.createdAt)}
             if key.revokedAt !== null
               p.note Revoked #{dateFormat.format(key.revokedAt)}

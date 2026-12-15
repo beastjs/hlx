@@ -118,6 +118,9 @@ export async function publicPlayback(playbackId: string, signal?: AbortSignal) {
 
 export type ProjectMember = FunctionReturnType<typeof api.projects.listMembers>['members'][number]
 export type ProjectKey = FunctionReturnType<typeof api.projectKeys.list>['keys'][number]
+export type LivePage = FunctionReturnType<typeof api.liveChannels.list>
+export type LiveChannel = LivePage['channels'][number]
+type LiveTarget = Pick<LiveChannel, 'channelId' | 'revision'>
 
 export function projectClient(user: User, projectId: Project['projectId']) {
   async function request<T>(path: string, options: RequestInit = {}, after?: string) {
@@ -164,6 +167,12 @@ export function projectClient(user: User, projectId: Project['projectId']) {
       (await signedInConvex(user)).query(api.projects.listMembers, { projectId, cursor }),
     removeMember: async (membershipId: ProjectMember['membershipId']) =>
       (await signedInConvex(user)).mutation(api.projects.removeProjectMember, { projectId, membershipId }),
+    watchChannels: (cursor: string | undefined, onUpdate: (page: LivePage) => void, onError: () => void) =>
+      watchAuthenticated(user, client => client.onUpdate(api.liveChannels.list, { projectId, cursor }, onUpdate, onError), onError),
+    issueStreamKey: async (target: { name: string } | LiveTarget) =>
+      (await signedInConvex(user)).action(api.liveChannels.issue, { projectId, target }),
+    revokeStreamKey: async ({ channelId, revision }: LiveTarget) =>
+      (await signedInConvex(user)).mutation(api.liveChannels.revoke, { projectId, channelId, revision }),
     listKeys: async (revoked: boolean, cursor?: string) =>
       (await signedInConvex(user)).query(api.projectKeys.list, { projectId, revoked, cursor }),
     renameKey: async (keyId: string, name: string) =>

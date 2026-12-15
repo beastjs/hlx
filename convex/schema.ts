@@ -84,6 +84,12 @@ export default defineSchema({
     digest: v.string(),
     etag: v.string(),
   }).index('by_upload_and_number', ['uploadId', 'partNumber']),
+  liveChannels: defineTable({
+    projectId: v.id('projects'), name: v.string(), playbackId: v.string(),
+    keyHash: v.optional(v.string()), keyDeployment: v.optional(v.string()),
+    revision: v.number(), issuedAt: v.number(), revokedAt: v.optional(v.number()),
+    session: v.optional(v.object({ connectionId: v.string(), startedAt: v.number(), expiresAt: v.number() })),
+  }).index('by_project', ['projectId']).index('by_playback', ['playbackId']),
   mediaApiKeys: defineTable({
     keyId: v.string(),
     projectId: v.id('projects'),

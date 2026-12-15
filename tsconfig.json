@@ -26,6 +26,7 @@
   "include": [
     "src",
     "spike",
+    "live",
     "media",
     "rsbuild.config.ts"
   ],

@@ -14,7 +14,7 @@ module
     children?: OctaneNode
   }
   const libraryScreens: Screen[] = ['Overview', 'Videos']
-  const projectScreens: Screen[] = ['Alerts', 'Webhooks', 'Members', 'Invites', 'API keys']
+  const projectScreens: Screen[] = ['Live channels', 'Alerts', 'Webhooks', 'Members', 'Invites', 'API keys']
 
 component Sidebar
   props { alertCount, workspace, screen, navigate, compact, toggle, dark, toggleTheme, mobile }: SidebarProps
@@ -125,7 +125,7 @@ div.console(data-theme={theme})
         fragment
           button.account(type="button" popovertarget="account-panel" aria-label={'Account ' + account})
             span.avatar #{account.charAt(0).toUpperCase()}
-            span.account-name.truncate #{account}
+            // span.account-name.truncate #{account}
           div#account-panel(popover="auto")
             p.eyebrow Signed in
             p #{account}

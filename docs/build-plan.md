@@ -15,7 +15,7 @@ HLX is a developer-first video hosting API. A customer uploads a video, receives
 - Signed `asset.ready` and `asset.failed` webhooks, plus an API endpoint to check asset status.
 - One processing region. Track time from upload completion to playback readiness, playback failures, and delivery GB by project.
 
-Later phases can add live streaming, DRM, private third-party embeds, and billing once pilot usage informs their priority.
+[Live streaming](live-streaming.md) has a separate local prototype and hosted service roadmap. DRM, private third-party embeds and billing remain future work.
 
 ## Architecture
 

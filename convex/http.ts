@@ -1,4 +1,5 @@
 import { checkBackend } from '../media/deployment'
+import { ingestUrl } from '../live/ingest'
 import { httpRouter } from 'convex/server'
 import { internal } from './_generated/api'
 import type { Id } from './_generated/dataModel'
@@ -50,6 +51,25 @@ function matchesToken(supplied: string, configured: string) {
 }
 
 const http = httpRouter()
+// The relay can only start, renew or end publishing sessions. It has no media store access.
+const liveSession = httpAction(async (ctx, request) => {
+  const token = process.env.HLX_LIVE_RELAY_TOKEN
+  if (!checkBackend(process.env) || !token || !/^[a-f0-9]{64}$/.test(token) || token === process.env.HLX_MEDIA_SERVICE_TOKEN) {
+    return reply(false, 503)
+  }
+  if (!matchesToken(request.headers.get('Authorization') ?? '', 'Bearer ' + token)) return reply(false, 401)
+  // Check the advertised endpoint at startup and on every session renewal.
+  try {
+    if (ingestUrl(process.env.HLX_LIVE_INGEST_URL) !== request.headers.get('HLX-Live-Ingest')) return reply(false, 409)
+  } catch { return reply(false, 503) }
+  if (request.method === 'GET') return reply(true)
+  const input = await request.json().catch(() => null)
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return reply(false, 400)
+  return reply(await ctx.runMutation(internal.liveChannels.session, input))
+})
+http.route({ path: '/live/session', method: 'GET', handler: liveSession })
+http.route({ path: '/live/session', method: 'POST', handler: liveSession })
+
 http.route({
   path: '/media/store',
   method: 'POST',

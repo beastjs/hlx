@@ -9,6 +9,7 @@ import PilotProjectInvites from './PilotProjectInvites.btsx'
 import PilotProjectWebhooks from './PilotProjectWebhooks.btsx'
 import PilotProjectMembers from './PilotProjectMembers.btsx'
 import PilotProjectKeys from './PilotProjectKeys.btsx'
+import PilotLiveChannels from './PilotLiveChannels.btsx'
 import PilotProjectLimits from './PilotProjectLimits.btsx'
 
 module
@@ -267,6 +268,8 @@ DashboardShell(alertCount={alerts === 'error' ? 'error' : alerts?.length} worksp
               button.text-link(type="button" onClick={() => { if (next) setCursor(next); }}) Next page
     if library.workspace && library.workspace.project.role === 'owner'
       fragment
+        if screen === 'Live channels'
+          PilotLiveChannels(client={library.client})
         if screen === 'Alerts'
           PilotProjectAlerts(alerts={alerts} retryCleanup={library.client.retryCleanup} inspect={(eventId: string) => navigate('Webhooks', eventId)})
         if screen === 'Webhooks'

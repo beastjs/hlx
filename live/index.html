@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>HLX Live · Main channel</title>
+  <link rel="icon" href="data:,">
+  <style>
+    @font-face{font-family:OKX;src:url(/regular.woff2)}
+    @font-face{font-family:OKX;src:url(/medium.woff2);font-weight:500}
+    *{box-sizing:border-box}
+    body{margin:0;background:#101112;color:#f5f5f5;font:15px OKX,system-ui,sans-serif;color-scheme:dark}
+    main{width:min(100% - 40px,1060px,135vh);margin:0 auto}
+    header,footer,section,button,.state{display:flex;align-items:center;gap:12px}
+    header,footer{justify-content:space-between}
+    header{padding:26px 0 22px}
+    strong{font-size:22px;font-weight:500;letter-spacing:-1px}
+    .muted{color:#989b9f}
+    .state{font:12px ui-monospace,monospace;font-variant-numeric:tabular-nums}
+    #status{display:flex;align-items:center;gap:7px;font:500 13px OKX,system-ui}
+    #status::before{content:"";width:8px;height:8px;border-radius:50%;background:#85888d}
+    #status[data-live]::before{background:#ff4848;box-shadow:0 0 0 4px #ff48481c}
+    figure{margin:0;background:#050506;aspect-ratio:16/9;position:relative;border-radius:12px;overflow:hidden}
+    video-player,video-skin{display:block;width:100%;height:100%}
+    #notice{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:16px;
+      text-align:center;padding:20px;background:radial-gradient(ellipse at center,#1b1c20,transparent 75%)}
+    #notice[hidden]{display:none}
+    #notice svg{color:#92959d;width:40px}
+    footer{padding:20px 0;flex-wrap:wrap}
+    h1{font-size:20px;letter-spacing:-.6px;font-weight:500;margin:0 0 6px}
+    button{background:#202124;border:1px solid #393a3f;border-radius:8px;font:inherit;font-size:13px;
+      padding:10px 14px;cursor:pointer;color:inherit}
+    button:hover{background:#303136}
+    svg{width:16px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round}
+    @media(max-width:520px){main{width:calc(100% - 24px)}header{padding:18px 0}footer{gap:18px}body{font-size:13px}}
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <section><strong>HLX</strong><span class="muted">/</span> Live</section>
+      <div class="state"><span id="status" role="status">Connecting</span><time></time></div>
+    </header>
+    <figure>
+      <div id="notice">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="3"/><path d="M10 10a8.5 8.5 0 0 0 0 12m12-12a8.5 8.5 0 0 1 0 12M6 6a14 14 0 0 0 0 20M26 6a14 14 0 0 1 0 20"/></svg>
+        <span>Connecting to the channel…</span>
+      </div>
+    </figure>
+    <footer>
+      <div><h1>Main channel</h1><span class="muted" id="detail">Local broadcast</span></div>
+      <button type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 15 6-6m-5-2 2-2a5 5 0 0 1 7 7l-2 2m-3 3-2 2a5 5 0 0 1-7-7l2-2"/></svg><span>Copy HLS link</span></button>
+    </footer>
+  </main>
+  <script type="module" src="/viewer.js"></script>
+</body>
+</html>

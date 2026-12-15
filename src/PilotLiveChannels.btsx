@@ -1,0 +1,135 @@
+import { useEffect, useState } from 'octane'
+import { inviteError, type LiveChannel, type LivePage, type projectClient } from './lib/pilot-client'
+
+module
+  type Client = ReturnType<typeof projectClient>;
+  type Issued = Awaited<ReturnType<Client['issueStreamKey']>>;
+  const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+
+props { client }: { client: Client }
+
+setup
+  const [cursor, setCursor] = useState<string | undefined>(undefined);
+  const [page, setPage] = useState<LivePage | null>(null);
+  const [version, setVersion] = useState(0);
+  const [failed, setFailed] = useState(false);
+  const [name, setName] = useState('');
+  const [issued, setIssued] = useState<Issued | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [status, setStatus] = useState('');
+  const [now, setNow] = useState(Date.now());
+
+  useEffect(() => {
+    setFailed(false);
+    setPage(null);
+    return client.watchChannels(cursor, setPage, () => {
+      setIssued(null);
+      setFailed(true);
+    });
+  }, [cursor, version]);
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 3000);
+    return () => clearInterval(timer);
+  }, []);
+
+  async function change(channel?: LiveChannel, revoke = false) {
+    if (busy || issued) return;
+    if (channel && channel.revokedAt === null && !window.confirm((revoke ? 'Revoke' : 'Rotate') + ' the stream key for “' + channel.name + '”? This stops the current broadcast and permanently disables the old key.')) return;
+    setBusy(true);
+    setStatus('');
+    setError('');
+    try {
+      if (channel && revoke) {
+        await client.revokeStreamKey(channel);
+        setStatus('Key revoked. The relay will disconnect the encoder.');
+      } else {
+        const key = await client.issueStreamKey(channel ? { channelId: channel.channelId, revision: channel.revision } : { name: name.trim() });
+        if (!channel) {
+          setName('');
+          setCursor(undefined);
+        }
+        setIssued(key);
+      }
+    } catch (reason) {
+      setError(inviteError(reason, 'Could not confirm the change. Check the channel before trying again.'));
+    } finally { setBusy(false); }
+  }
+
+  async function copy(value: string, label: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+      setError('');
+      setStatus(label + ' copied.');
+    } catch { setStatus(''); setError('Select and copy the value manually.'); }
+  }
+
+  const locked = busy || Boolean(issued);
+
+section.tools.key-manager(aria-label="Live channels")
+  if page && !failed
+    div.key-info
+      if page.ingestUrl
+        fragment
+          h2.eyebrow Encrypted ingest
+          p In OBS, choose Custom. Paste this server address and enter your stream key separately.
+          div.key-secret
+            code #{page.ingestUrl}
+            button.secondary(type="button" onClick={() => { if (page?.ingestUrl) void copy(page.ingestUrl, 'Server address'); }}) Copy server
+      else
+        fragment
+          h2.eyebrow Local relay
+          p Start the project relay on this computer. In OBS, choose Custom and enter this server.
+          code rtmp://127.0.0.1:1935/live
+  if failed
+    div.key-actions
+      p.error(role="alert") Could not load live channels.
+      button.text-link(type="button" onClick={() => setVersion(value => value + 1)}) Retry
+  else
+    fragment
+      if issued
+        section.credentials(aria-label="New stream key")
+          div
+            h2.eyebrow Stream key
+            p Paste the entire key into OBS. Save it now. It won’t be shown again.
+          div.key-secret
+            code #{issued.streamKey}
+            button.secondary(type="button" onClick={() => { if (issued) void copy(issued.streamKey, 'Stream key'); }}) Copy stream key
+          div.key-actions
+            button.primary(type="button" onClick={() => { setIssued(null); setStatus(''); setError(''); }}) Done
+      else
+        form(onSubmit={(event: Event) => { event.preventDefault(); void change(); }})
+          label(for="live-name") Channel name
+          input#live-name(type="text" autocomplete="off" maxlength="80" required placeholder="e.g. Weekly show" value={name} disabled={busy} onInput={(event: Event) => setName((event.target as HTMLInputElement).value)})
+          button.primary(type="submit" disabled={busy || !name.trim() || !page}) Create channel
+      if status
+        p(role="status") #{status}
+      if error
+        p.error(role="alert") #{error}
+      if !page
+        p.note(role="status") Loading live channels…
+      elseif !page.channels.length
+        p.note #{cursor ? 'No more channels.' : 'Create a channel to get a stream key.'}
+      else
+        ul.data-list
+          each channel in page.channels key channel.channelId
+            li.data-row
+              div.key-info
+                strong #{channel.name}
+                p.note #{channel.revokedAt !== null ? 'Key revoked · ' + date.format(channel.revokedAt) : (channel.activeUntil && channel.activeUntil > now ? 'Publishing' : 'Offline') + ' · Key issued ' + date.format(channel.issuedAt)}
+                div.key-actions
+                  code #{channel.playbackId}
+                  button.text-link(type="button" aria-label={'Copy playback ID for ' + channel.name} onClick={() => void copy(channel.playbackId, 'Playback ID')}) Copy playback ID
+              div.key-actions
+                if !page?.ingestUrl
+                  a.text-link(href={'http://127.0.0.1:3080/watch/' + channel.playbackId} target="_blank" rel="noopener noreferrer") Open local viewer
+                button.text-link(type="button" disabled={locked} onClick={() => change(channel)}) #{channel.revokedAt !== null ? 'Issue new key' : 'Rotate key'}
+                if channel.revokedAt === null
+                  button.text-link.delete(type="button" disabled={locked} onClick={() => change(channel, true)}) Revoke key
+      if cursor || page?.nextCursor
+        div.pagination
+          if cursor
+            button.text-link(type="button" disabled={locked} onClick={() => setCursor(undefined)}) Newest channels
+          if page?.nextCursor
+            button.text-link(type="button" disabled={locked} onClick={() => { if (page?.nextCursor) setCursor(page.nextCursor); }}) Next page

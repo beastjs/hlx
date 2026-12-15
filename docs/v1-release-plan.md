@@ -4,7 +4,7 @@ Draft proposal · December 12, 2026 · [Build plan](build-plan.md) · [Pilot evi
 
 **Proposed finish line** — An invited team can integrate HLX into a real app, control who can manage and watch its videos, and recover from a failed delivery. The operator can deploy, monitor, roll back, and restore the service with the team's media intact.
 
-Keep the pilot's MP4 input limits, single processing region, private previews, and public iframe. Provision the first production projects by invitation. Revisit open signup, billing, private third-party embeds, live streaming, and DRM after the first production integrations.
+Keep the pilot's MP4 input limits, single processing region, private previews, and public iframe. Provision the first production projects by invitation. Revisit open signup, billing, private third-party embeds and DRM after the first production integrations. Track the [live broadcasting prototype and hosted service milestones](live-streaming.md) separately.
 
 ## Starting point
 

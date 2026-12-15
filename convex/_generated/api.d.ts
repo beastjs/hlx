@@ -11,6 +11,7 @@
 import type * as crons from "../crons.js";
 import type * as http from "../http.js";
 import type * as identity from "../identity.js";
+import type * as liveChannels from "../liveChannels.js";
 import type * as mediaAlerts from "../mediaAlerts.js";
 import type * as mediaAssets from "../mediaAssets.js";
 import type * as mediaJobs from "../mediaJobs.js";
@@ -35,6 +36,7 @@ declare const fullApi: ApiFromModules<{
   crons: typeof crons;
   http: typeof http;
   identity: typeof identity;
+  liveChannels: typeof liveChannels;
   mediaAlerts: typeof mediaAlerts;
   mediaAssets: typeof mediaAssets;
   mediaJobs: typeof mediaJobs;
