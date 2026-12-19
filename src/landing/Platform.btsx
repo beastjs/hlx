@@ -1,0 +1,27 @@
+import { useState } from 'octane'
+import { Link } from '@octanejs/tanstack-router'
+import { Icon } from '@/lib/icons'
+import CodeBlock from '../docs/components/codeblocks.btsx'
+import { stages } from './stages'
+
+setup
+  const [selected, setSelected] = useState(0);
+  const stage = stages[selected]!;
+
+section#platform.wrap
+  span.label Platform
+  h2 From upload to playback
+  .workflow
+    div
+      each item, index in stages key item.name
+        .step
+          button(type="button" onClick={() => setSelected(index)} aria-pressed={selected === index})
+            span #{'0' + (index + 1)}
+            | #{item.name}
+          if selected === index
+            fragment
+              p #{item.detail}
+              Link(to={item.link} reloadDocument)
+                | #{item.guide}
+                Icon(name="arrow-right" size={16})
+    CodeBlock(filename={stage.file} language={stage.language} code={stage.code} key={stage.file})

@@ -41,5 +41,5 @@ export default defineConfig({
     strictPort: true,
     proxy: { '/api/spike': 'http://127.0.0.1:3040' },
   },
-  plugins: [pluginTailwindcss(), ...beastOctane({ octane: { profile: process.env.NODE_ENV !== "production" } }), beastDevtools(), beastPageBuilder()],
+  plugins: [pluginTailwindcss(), ...beastOctane({ octane: { profile: process.env.NODE_ENV !== "production" } }), beastDevtools(), beastPageBuilder({ launcher: false })],
 });

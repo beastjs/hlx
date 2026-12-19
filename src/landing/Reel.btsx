@@ -1,0 +1,104 @@
+import { useEffect, useRef, useState } from 'octane'
+
+module
+  const time = (seconds: number) => '00:' + String(Math.floor(seconds)).padStart(2, '0')
+  const rates = [0.5, 1, 1.5, 2]
+
+setup
+  const video = useRef<HTMLVideoElement | null>(null);
+  const reel = useRef<HTMLDivElement | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const [muted, setMuted] = useState(true);
+  const [position, setPosition] = useState(0);
+  const [duration, setDuration] = useState(24);
+  const [rate, setRate] = useState(1);
+  const [expanded, setExpanded] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    const media = video.current!;
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    media.muted = true;
+    media.playsInline = true;
+    function sync() {
+      setPosition(media.currentTime);
+      if (Number.isFinite(media.duration)) setDuration(media.duration);
+    }
+    function onPlay() { setPlaying(true); }
+    function onPause() { setPlaying(false); }
+    function onVolume() { setMuted(media.muted); }
+    function onError() { setFailed(true); }
+    function onFullscreen() { setExpanded(document.fullscreenElement === reel.current); }
+    function onMotion() { if (motion.matches) media.pause(); }
+    media.addEventListener('timeupdate', sync);
+    media.addEventListener('loadedmetadata', sync);
+    media.addEventListener('play', onPlay);
+    media.addEventListener('pause', onPause);
+    media.addEventListener('volumechange', onVolume);
+    media.addEventListener('error', onError);
+    document.addEventListener('fullscreenchange', onFullscreen);
+    motion.addEventListener('change', onMotion);
+    if (media.error) onError();
+    if (!motion.matches) void media.play().catch(() => setPlaying(false));
+    return () => {
+      media.removeEventListener('timeupdate', sync);
+      media.removeEventListener('loadedmetadata', sync);
+      media.removeEventListener('play', onPlay);
+      media.removeEventListener('pause', onPause);
+      media.removeEventListener('volumechange', onVolume);
+      media.removeEventListener('error', onError);
+      document.removeEventListener('fullscreenchange', onFullscreen);
+      motion.removeEventListener('change', onMotion);
+    };
+  }, []);
+
+  function toggle() {
+    const media = video.current!;
+    if (media.paused) void media.play().catch(() => setPlaying(false));
+    else media.pause();
+  }
+  function seek(event: Event) {
+    const value = (event.target as HTMLInputElement).valueAsNumber;
+    video.current!.currentTime = value;
+    setPosition(value);
+  }
+  async function fullscreen() {
+    const media = video.current as HTMLVideoElement & { webkitEnterFullscreen?: () => void };
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else if (document.fullscreenEnabled) await reel.current!.requestFullscreen();
+    else media.webkitEnterFullscreen?.();
+  }
+
+.reel(ref={reel})
+  video(ref={video} poster="/landing/ember.webp" src="/landing/ember.mp4" preload="metadata" loop playsInline aria-label="An astronaut slowly turns toward the viewer amid glowing embers. Instrumental music fades in halfway through.")
+  if !failed
+    .controls.wrap(role="group" aria-label="Video controls")
+      button(type="button" onClick={toggle} aria-label={playing ? 'Pause' : 'Play'})
+        svg(width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true")
+          if playing
+            path(d="M5 4a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1zm9 0a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1z")
+          else
+            path(d="M5 4.5c0-1.3 1-2 2.3-1.3l13 7.5q2.2 1.3 0 2.6l-13 7.5C6 21.5 5 20.8 5 19.5Z")
+      button(type="button" onClick={() => { video.current!.muted = !muted; }} aria-label={muted ? 'Unmute' : 'Mute'})
+        svg(width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true")
+          path(d="M3 9h4l6-5v16l-6-5H3Z")
+          if muted
+            path(d="m17 10 5 5m0-5-5 5")
+          else
+            path(d="M16.5 8q3 4 0 8m3-11q5.5 7 0 14")
+      .clock
+        | #{time(position)}
+        span #{' / ' + time(duration)}
+      .timeline
+        .ticks
+          .elapsed(style={{ width: position / duration * 100 + '%' }})
+        input(type="range" min="0" max={duration} step="0.1" value={position} onInput={seek} aria-label="Seek video" aria-valuetext={time(position)})
+      label.speed
+        | #{rate}×
+        select(aria-label="Playback speed" value={String(rate)} onChange={(event: Event) => { const speed = Number((event.target as HTMLSelectElement).value); video.current!.playbackRate = speed; setRate(speed); }})
+          each speed in rates key speed
+            option(value={String(speed)}) #{speed}×
+      if document.fullscreenEnabled || 'webkitEnterFullscreen' in HTMLVideoElement.prototype
+        button(type="button" onClick={fullscreen} aria-label={expanded ? 'Exit fullscreen' : 'Fullscreen'})
+          svg(width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true")
+            path(d={expanded ? 'M9 3v6H3m12-6v6h6M3 15h6v6m6 0v-6h6' : 'M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6'})

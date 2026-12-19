@@ -1,0 +1,61 @@
+import { useState } from 'octane'
+import { Link } from '@octanejs/tanstack-router'
+import { isFirebaseConfigured } from '@/lib/firebase'
+import { signInWithGoogle } from '@/lib/firebase/auth'
+import { Icon } from '@/lib/icons'
+
+props { dialogRef }: { dialogRef: { current: HTMLDialogElement | null } }
+
+setup
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  function close() {
+    dialogRef.current?.close();
+  }
+  async function signIn() {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      await signInWithGoogle();
+    } catch (reason) {
+      if (!dialogRef.current?.open) return;
+      const code = reason instanceof Error && 'code' in reason ? reason.code : '';
+      if (code === 'auth/popup-blocked') {
+        setError('Allow pop-ups for this site, then try again.');
+      } else if (code !== 'auth/popup-closed-by-user' && code !== 'auth/cancelled-popup-request') {
+        setError('Could not sign in with Google. Please try again.');
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+dialog.auth-dialog(
+  ~ ref={dialogRef}
+  ~ aria-labelledby="sign-in-title"
+  ~ aria-describedby="sign-in-description"
+  ~ onClose={() => setError('')}
+  ~ onClick={(event: MouseEvent) => { if (event.target === event.currentTarget) close(); }}
+  ~ )
+  .auth-panel
+    img(src="/brand/hlx-white.svg" alt="HLX" width="54" height="24")
+    button.auth-close(type="button" aria-label="Close sign in" onClick={close})
+      Icon(name="close" size={18})
+    h2#sign-in-title Sign in to HLX
+    p#sign-in-description Use the Google account invited to your project.
+    if isFirebaseConfigured
+      button.button.primary.google-sign-in(type="button" onClick={signIn} disabled={busy} aria-busy={busy})
+        svg(viewBox="0 0 24 24" width="19" height="19" aria-hidden="true")
+          path(fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.09-1.93 3.27-4.76 3.27-8.1Z")
+          path(fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84A11 11 0 0 0 12 23Z")
+          path(fill="#FBBC05" d="M5.84 14.1a6.6 6.6 0 0 1 0-4.2V7.06H2.18a11 11 0 0 0 0 9.88Z")
+          path(fill="#EA4335" d="M12 5.37c1.62 0 3.06.56 4.2 1.64l3.15-3.15A10.55 10.55 0 0 0 12 1a11 11 0 0 0-9.82 6.06L5.84 9.9C6.71 7.3 9.14 5.37 12 5.37Z")
+        | #{busy ? 'Signing in…' : 'Continue with Google'}
+    else
+      p.auth-error(role="status") Sign-in is unavailable in this environment.
+    if error
+      p.auth-error(role="alert") #{error}
+    Link(className="access-link" to="/docs/overview" hash="access" reloadDocument)
+      | How beta access works
+      Icon(name="arrow-right" size={14})

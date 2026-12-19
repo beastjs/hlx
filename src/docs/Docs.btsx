@@ -32,7 +32,7 @@ fragment
             Link(to={group.items[0]!.href} className={page?.group === group.label ? 'active' : ''}) #{group.label}
       .site-header-actions
         Search
-        a.icon-button(href="/" title="Open dashboard" aria-label="Open dashboard")
+        a.icon-button(href="/dashboard" title="Open dashboard" aria-label="Open dashboard")
           svg(width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true")
             rect(x="1" y="1" width="14" height="14" rx="2")
             path(d="M6 1v14m0-8h9")
@@ -49,7 +49,7 @@ fragment
                 each item in group.items key item.href
                   li
                     Link(to={item.href} className={path === item.href ? 'sidebar-link active' : 'sidebar-link'} aria-current={path === item.href ? 'page' : undefined}) #{item.label}
-        a.sidebar-status(href="/")
+        a.sidebar-status(href="/dashboard")
           span.status-dot(aria-hidden="true") ▶
           span
             strong HLX dashboard ↗
@@ -65,4 +65,4 @@ fragment
           Link(to="/docs" className="doc-link") Back to HLX docs
   footer.footer-bottom
     span HLX · Developer documentation
-    a(href="/") Open dashboard ↗
+    a(href="/dashboard") Open dashboard ↗

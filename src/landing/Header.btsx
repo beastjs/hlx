@@ -1,0 +1,70 @@
+import { useLayoutEffect, useRef, useState } from 'octane'
+import { Link } from '@octanejs/tanstack-router'
+import { Icon } from '@/lib/icons'
+
+module
+  const guides = [
+    { title: 'Documentation', url: '/docs' },
+    { title: 'Quick start', url: '/docs/get-started' },
+    { title: 'Upload example', url: '/docs/uploader' },
+    { title: 'Webhook example', url: '/docs/receiver' },
+  ]
+
+props { signedIn, openSignIn }: { signedIn: boolean; openSignIn: () => void }
+
+setup
+  const [open, setOpen] = useState(false);
+  const [mobile, setMobile] = useState(false);
+  const header = useRef<HTMLElement | null>(null);
+  const toggle = useRef<HTMLButtonElement | null>(null);
+  const menu = useRef<HTMLButtonElement | null>(null);
+  function close() {
+    setOpen(false);
+    setMobile(false);
+  }
+  useLayoutEffect(() => {
+    if (!open && !mobile) return;
+    function outside(event: Event) {
+      if (!header.current?.contains(event.target as Node)) close();
+    }
+    function escape(event: KeyboardEvent) {
+      if (event.key !== 'Escape') return;
+      if (open) {
+        setOpen(false);
+        toggle.current?.focus();
+      } else {
+        close();
+        menu.current?.focus();
+      }
+    }
+    document.addEventListener('keydown', escape);
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('focusin', outside);
+    return () => {
+      document.removeEventListener('keydown', escape);
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('focusin', outside);
+    };
+  }, [open, mobile]);
+
+header.topbar.wrap(ref={header})
+  Link(className="wordmark" to="/" aria-label="HLX home" onClick={close})
+    img(src="/brand/hlx-white.svg" width="62" height="27" alt="HLX")
+  button.mobile-toggle(type="button" ref={menu} onClick={() => { setMobile(!mobile); setOpen(false); }} aria-label={mobile ? 'Close navigation' : 'Open navigation'} aria-controls="navigation" aria-expanded={mobile})
+    Icon(name={mobile ? 'close' : 'menu'} size={22})
+  nav#navigation(aria-label="Main" data-visible={mobile ? 'yes' : 'no'})
+    Link(to="/" hash="platform" activeOptions={{ includeHash: true }} onClick={close}) Platform
+    .developers
+      button(type="button" ref={toggle} onClick={() => setOpen(!open)} aria-controls="guides" aria-expanded={open})
+        | Developers
+        svg(width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true")
+          path(d="m4 6 4 4 4-4")
+      #guides(hidden={!open})
+        each guide in guides key guide.url
+          Link(to={guide.url} reloadDocument onClick={close}) #{guide.title}
+    Link(to="/docs/api" reloadDocument onClick={close}) API Reference
+    Link(to="/" hash="faq" activeOptions={{ includeHash: true }} onClick={close}) FAQ
+  if signedIn
+    Link(className="button dashboard" to="/dashboard" reloadDocument onClick={close}) Dashboard
+  else
+    button.button.dashboard(type="button" aria-haspopup="dialog" onClick={() => { close(); openSignIn(); }}) Sign in

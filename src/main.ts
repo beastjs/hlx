@@ -6,6 +6,7 @@ if ((location.origin === __HLX_PRODUCTION_APP__) !== __HLX_PRODUCTION_BUILD__) {
   throw new Error('The HLX dashboard build does not match this host.')
 }
 
-// Documentation is public and doesn't load Firebase, Convex or the player.
+// Keep documentation independent of the landing page and dashboard.
 if (/^\/docs(?:\/|$)/.test(location.pathname)) void import('./docs/start')
+else if (location.pathname === '/') void import('./landing/start')
 else void import('./library')

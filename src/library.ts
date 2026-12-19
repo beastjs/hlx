@@ -19,6 +19,6 @@ else if (path === '/invite' || path === '/invite/') {
   renderInvite()
   window.addEventListener('hashchange', renderInvite)
 }
-else if (import.meta.env.DEV && (path === '/spike' || (path === '/' && !import.meta.env.PUBLIC_HLX_MEDIA_ORIGIN))) {
+else if (import.meta.env.DEV && (path === '/spike' || (/^\/dashboard\/?$/.test(path) && !import.meta.env.PUBLIC_HLX_MEDIA_ORIGIN))) {
   root.render(App, {})
 } else root.render(PilotDashboard, { projectId: project?.[1] ?? null })

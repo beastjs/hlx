@@ -4,6 +4,8 @@ All notable changes to `hlx` will be recorded here.
 
 ## [Unreleased]
 
+- Use TanStack Router for homepage navigation. Get started opens Google sign-in for guests and the dashboard for signed-in users.
+- Add a public HLX homepage with a looping astronaut video, a music fade at the midpoint, API examples and developer guides. Move the video library to `/dashboard`.
 - Add TLS-only RTMPS publishing for project channels, an OBS server address in the dashboard and an encrypted publishing rehearsal with revocation checks.
 - Let project owners create live channels and issue, rotate or revoke stream keys. Disconnect retired publishers while keeping the viewer link stable.
 - Add a local live channel with RTMP publishing, a rotating stream key, HLS playback, automatic viewer reconnection and a two-viewer Chrome rehearsal.

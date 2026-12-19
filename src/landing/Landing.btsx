@@ -1,0 +1,80 @@
+import { useEffect, useRef, useSyncExternalStore } from 'octane'
+import { Link, useNavigate } from '@octanejs/tanstack-router'
+import { getCurrentUser, subscribeToAuthState } from '@/lib/firebase'
+import { consumeRedirectResult } from '@/lib/firebase/auth'
+import AuthDialog from './AuthDialog.btsx'
+import Header from './Header.btsx'
+import Reel from './Reel.btsx'
+import Platform from './Platform.btsx'
+
+module
+  const questions = [
+    { title: 'How do I get access to HLX?', answer: 'HLX is in an invite-only beta. Ask a project owner to invite your Google account to the dashboard or give you a project API key.' },
+    { title: 'What can I upload?', answer: 'The beta supports MP4 videos up to 2 GB and 30 minutes long. The example uploader splits each file into 8 MiB chunks and resumes interrupted transfers.' },
+    { title: 'Can I keep my videos private?', answer: 'Yes. New videos are private. Your server can request temporary playback URLs for a preview. When you publish, HLX creates a public embed URL that you can retire at any time.' },
+    { title: 'Do I need to build a video player?', answer: 'No. Publish a video and use the returned embed URL in an iframe. The HLX player adapts to the viewer’s connection using HLS.' },
+  ]
+
+setup
+  const user = useSyncExternalStore(subscribeToAuthState, getCurrentUser);
+  const dialog = useRef<HTMLDialogElement | null>(null);
+  const navigate = useNavigate();
+  function openSignIn() {
+    dialog.current?.showModal();
+  }
+  function dashboard() {
+    void navigate({ to: '/dashboard', reloadDocument: true });
+  }
+  useEffect(() => {
+    if (user && dialog.current?.open) dashboard();
+  }, [user]);
+  // In-app browsers return to this page after the Google redirect.
+  useEffect(() => {
+    void consumeRedirectResult().then(result => { if (result) dashboard(); });
+  }, []);
+
+main
+  section.hero(aria-labelledby="headline")
+    Header(signedIn={!!user} openSignIn={openSignIn})
+    .intro.wrap
+      Link(className="beta" to="/docs/overview" hash="access" reloadDocument)
+        span.beacon(aria-hidden="true")
+        | Now in beta
+        svg(viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true")
+          path(d="m6 4 4 4-4 4")
+      h1#headline
+        | Video infrastructure
+        br
+        | for developers
+        span.accent .
+      p Upload, encode, and stream video in your app with a single API and an embeddable player.
+      .actions
+        if user
+          Link(className="button primary" to="/dashboard" reloadDocument) Get started
+        else
+          button.button.primary(type="button" aria-haspopup="dialog" onClick={openSignIn}) Get started
+        Link(className="button secondary" to="/docs" reloadDocument)
+          svg(viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true")
+            path(d="M12 6Q7.5 3 2 5v14q5.5-2 10 1 4.5-3 10-1V5q-5.5-2-10 1v14")
+          | Read the docs
+    Reel
+  Platform
+  section#faq.wrap
+    div
+      span.label FAQ
+      h2 Common questions
+    .questions
+      each item in questions key item.title
+        details
+          summary #{item.title}
+          p #{item.answer}
+footer.wrap
+  Link(className="wordmark" to="/" aria-label="HLX home")
+    img(src="/brand/hlx-white.svg" width="52" height="23" alt="HLX")
+  Link(to="/docs" reloadDocument) Docs
+  Link(to="/docs/api" reloadDocument) API Reference
+  if user
+    Link(to="/dashboard" reloadDocument) Dashboard
+  else
+    button(type="button" aria-haspopup="dialog" onClick={openSignIn}) Sign in
+AuthDialog(dialogRef={dialog})

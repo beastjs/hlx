@@ -45,4 +45,4 @@ main#main-content.docs-main
         a(href={'#' + section.id} className={visibleIds.includes(section.id) ? 'is-visible' : undefined}) #{section.title}
     .toc-feedback
       span Working on an integration?
-      a(href="/") Open dashboard ↗
+      a(href="/dashboard") Open dashboard ↗

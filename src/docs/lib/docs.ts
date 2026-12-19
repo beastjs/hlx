@@ -65,7 +65,7 @@ export const pages: DocPage[] = [
     slug: 'authentication', group: 'Get started', title: 'Authentication',
     description: 'Use a project key on the server and a separate, scoped token for the file transfer.',
     sections: [
-      { id: 'project-key', title: 'Project API keys', paragraphs: ['A project owner opens API keys → Create key, enters a name and stores the token when it appears. Send `Authorization: Bearer <project key>` with each management request. The key selects one project automatically.'], code: checkKey, link: { href: '/', label: 'Open the dashboard ↗' } },
+      { id: 'project-key', title: 'Project API keys', paragraphs: ['A project owner opens API keys → Create key, enters a name and stores the token when it appears. Send `Authorization: Bearer <project key>` with each management request. The key selects one project automatically.'], code: checkKey, link: { href: '/dashboard', label: 'Open the dashboard ↗' } },
       { id: 'permissions', title: 'Credential boundaries', table: { headers: ['Credential', 'Use it for'], rows: [
         ['Project key', 'Server-side uploads, status, preview, publishing, deletion, limits and metrics.'],
         ['Upload token', 'Only the PUT requests to the returned `uploadUrl` for one file.'],
@@ -188,7 +188,7 @@ export const pages: DocPage[] = [
     description: 'Recover from receiver outages without processing the same event twice.',
     sections: [
       { id: 'schedule', title: 'Automatic retries', paragraphs: ['HLX waits up to ten seconds for a response. Network errors, 408, 429 and 5xx responses trigger retries after 10, 20, 40, 80 and 160 seconds. After six failed attempts or a permanent rejection, the project owner sees an alert.'] },
-      { id: 'recover', title: 'Replay a failed event', list: ['Open Alerts → Review delivery or find the event under Webhooks. Expand the attempt list for HTTP results and times.', 'Fix the receiver and confirm the endpoint with the operator. Check that the event ID is safe to process again.', 'Select Replay event and confirm. The current endpoint receives the original body with a fresh signature. A successful response clears the alert.'], link: { label: 'Open dashboard ↗', href: '/' } },
+      { id: 'recover', title: 'Replay a failed event', list: ['Open Alerts → Review delivery or find the event under Webhooks. Expand the attempt list for HTTP results and times.', 'Fix the receiver and confirm the endpoint with the operator. Check that the event ID is safe to process again.', 'Select Replay event and confirm. The current endpoint receives the original body with a fresh signature. A successful response clears the alert.'], link: { label: 'Open dashboard ↗', href: '/dashboard' } },
       { id: 'deduplication', title: 'Handle duplicate delivery', paragraphs: ['A timeout can occur after a successful database write. Use the event ID as a durable unique key and store any pending work in the same transaction. Use the signature timestamp for freshness. The original `createdAt` can be much older on a replay.'] },
     ],
   },
