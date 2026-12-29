@@ -52,7 +52,7 @@ setup
 
 fragment
   button.search-trigger(type="button" onClick={open} aria-label="Search docs" aria-keyshortcuts="/")
-    Icon(name="search" size={16})
+    Icon(name="search" size={12})
     span Search docs
     kbd /
   dialog.search-dialog(ref={dialog} aria-label="Search HLX documentation" onClose={() => reset('')} onClick={(event: MouseEvent) => { if (event.currentTarget === event.target) dialog.current?.close(); }})

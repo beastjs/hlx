@@ -23,15 +23,15 @@ main#main-content.landing-main
           Icon(name="arrow-right" size={15})
         Link(to="/docs/api" className="button button-secondary") API reference
       .hero-meta(aria-label="Video workflow")
-        Link(to="/docs/uploads") MP4
+        Link(to="/docs/uploads") Media
         i
-        Link(to="/docs/assets" className="meta-processing") Encoding
+        Link(to="/docs/playback") Playback
+        i
+        Link(to="/docs/assets" className="meta-processing") Streaming
+        i
+        Link(to="/docs/api" className="") API
         i
         Link(to="/docs/webhooks" className="meta-webhooks") Webhooks
-        i
-        Link(to="/docs/playback") HLS
-        i
-        Link(to="/docs/embeds" className="meta-embed") Iframe
     section.section.install-section(aria-labelledby="install-title")
       .section-heading-row
         div

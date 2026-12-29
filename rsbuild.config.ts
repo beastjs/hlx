@@ -5,7 +5,7 @@ import { beastOctane } from "beast-tsrx/rsbuild";
 import { beastDevtools } from "@beastjs/devtools/rsbuild";
 import { beastPageBuilder } from "@beastjs/page-builder/rsbuild";
 
-import { production } from './media/deployment'
+import { production, staging } from './media/deployment'
 import { checkDashboard } from './media/preflight'
 
 const productionBuild = process.env.HLX_BUILD_TARGET === 'production'
@@ -34,7 +34,15 @@ export default defineConfig({
       "@": fileURLToPath(new URL("./src", import.meta.url)),
     },
   },
-  html: { template: "./index.html" },
+  html: {
+    template: "./index.html",
+    templateParameters: {
+      appOrigin: productionBuild ? production.app : staging.app,
+      appTitle: 'HLX — Video infrastructure for developers',
+      appDescription: 'Upload, encode, and stream video with the HLX API. Embed an adaptive player in your app, preview videos privately, and publish when you’re ready.',
+      cardAlt: 'HLX — Video infrastructure for developers. An astronaut silhouetted against orange embers above a video timeline.',
+    },
+  },
   server: {
     host: '127.0.0.1',
     port: 3000,

@@ -4,6 +4,7 @@ All notable changes to `hlx` will be recorded here.
 
 ## [Unreleased]
 
+- Add Open Graph and X previews with branded images and metadata in the initial HTML.
 - Use TanStack Router for homepage navigation. Get started opens Google sign-in for guests and the dashboard for signed-in users.
 - Add a public HLX homepage with a looping astronaut video, a music fade at the midpoint, API examples and developer guides. Move the video library to `/dashboard`.
 - Add TLS-only RTMPS publishing for project channels, an OBS server address in the dashboard and an encrypted publishing rehearsal with revocation checks.

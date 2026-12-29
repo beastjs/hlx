@@ -5,6 +5,8 @@ import PilotEmbed from './PilotEmbed.btsx'
 import PilotInvite from './PilotInvite.btsx'
 import './style.css'
 
+document.title = 'HLX video library'
+
 const container = document.getElementById('app')
 if (container === null) throw new Error('Missing #app container.')
 

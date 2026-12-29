@@ -14,30 +14,33 @@ module
     children?: OctaneNode
   }
   const libraryScreens: Screen[] = ['Overview', 'Videos']
-  const projectScreens: Screen[] = ['Live channels', 'Alerts', 'Webhooks', 'Members', 'Invites', 'API keys']
+  const projectScreens: Screen[] = ['Streaming', 'Alerts', 'Webhooks', 'Members', 'Invites', 'API keys']
 
 component Sidebar
   props { alertCount, workspace, screen, navigate, compact, toggle, dark, toggleTheme, mobile }: SidebarProps
   setup
-    const name = workspace?.project.name ?? 'Local workspace';
+    const name = workspace?.project.name ?? 'Local';
     const groups = [{ title: 'Library', items: libraryScreens }];
     if (workspace?.project.role === 'owner') groups.push({ title: 'Project', items: projectScreens });
 
   aside.sidebar(data-compact={compact})
     div.rail-header
-      button.icon-button(type="button" aria-label={mobile ? 'Close navigation' : compact ? 'Expand sidebar' : 'Collapse sidebar'} onClick={toggle})
-        if mobile
+      if mobile
+        button.icon-button(type="button" aria-label={mobile ? 'Close navigation' : compact ? 'Expand sidebar' : 'Collapse sidebar'} onClick={toggle})
           Icon(name="close" size={18})
-        else
+      div(className='flex items-center justify-between w-full')
+        if !compact
+          div.eyebrow(className='whitespace-nowrap') #{workspace?.project.role ?? 'Development'}
+        button.icon-button(type="button" aria-label={mobile ? 'Close navigation' : compact ? 'Expand sidebar' : 'Collapse sidebar'} onClick={toggle})
           svg(viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth={1.4})
             rect(x="2" y="3" width="12" height="10" rx="1.5")
             path(d="M6 3v10")
     div.rail-body
       div.project-switch(title={name})
         div.min-w-0
-          div.truncate.font-medium #{compact ? name.charAt(0).toUpperCase() : name}
-          if !compact
-            div.eyebrow #{workspace?.project.role ?? 'Development'}
+          if compact
+            div.truncate.font-medium #{name.charAt(0).toUpperCase()}
+
         if workspace && workspace.projects.length > 1
           fragment
             if !compact
@@ -53,10 +56,6 @@ component Sidebar
               h2.eyebrow #{group.title}
             each item in group.items key item
               button.nav-item(type="button" title={item} aria-label={item} aria-current={screen === item ? 'page' : undefined} onClick={() => navigate(item)}) #{compact ? item === 'API keys' ? 'K' : item[0] : item}
-      if !compact && !workspace
-        div.rail-note
-          h2.eyebrow Local session
-          p Videos stay in this list until you reload the page.
       if !compact && workspace?.project.role === 'owner'
         div.rail-note
           h2.eyebrow Needs attention
@@ -113,10 +112,12 @@ div.console(data-theme={theme})
   div.workspace
     header.topbar
       nav(aria-label="Breadcrumb")
-        button(type="button" onClick={() => openScreen('Overview')}) HLX
+        button(type="button" onClick={() => openScreen('Overview')})
+          Icon(name='hlx' className='size-6.5')
         span(aria-hidden="true") /
         strong(aria-current="page") #{screen}
-      input.video-search(ref={input} type="search" aria-label="Search videos on this page by ID or status" title="Search this page by video ID or status" placeholder="Search  /" value={query} onInput={(event: Event) => search((event.target as HTMLInputElement).value)} onKeyDown={(event: KeyboardEvent) => { if (event.key === 'Escape') search(''); }})
+      input.video-search(ref={input} type="search" aria-label="Searchbar" title="Search" placeholder="Search" value={query} onInput={(event: Event) => search((event.target as HTMLInputElement).value)} onKeyDown={(event: KeyboardEvent) => { if (event.key === 'Escape') search(''); }})
+      a(href="/docs" title="Developer docs" aria-label="Developer Docs") #{compact ? "?" : "Docs"}
       if workspace?.project.role === 'owner'
         button.icon-button.bell(type="button" aria-label={alertCount ? 'Project alerts, needs attention' : 'Project alerts'} title="Project alerts" data-active={Boolean(alertCount)} onClick={() => openScreen('Alerts')})
           svg(viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth={1.4})

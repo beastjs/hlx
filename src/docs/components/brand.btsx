@@ -1,9 +1,7 @@
 import Link from "./link.btsx"
+import {Icon} from '@/lib/icons'
 
 props { close }: { close?: () => void }
 
-Link(onClick={close} className="brand" to="/docs" aria-label="HLX documentation home")
-  svg(width="24" height="24" viewBox="0 0 24 24" aria-hidden="true")
-    circle(cx="12" cy="12" r="11" fill="currentColor")
-    path(d="M9 6.8 17 12 9 17.2Z" fill="var(--background)")
-  span.font-bold.tracking-wider HLX
+Link(onClick={close} className="brand px-2" to="/docs" aria-label="HLX documentation home")
+  Icon(name='hlx' className='size-8')

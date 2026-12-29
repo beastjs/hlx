@@ -4,8 +4,26 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" href="/brand/hlx-logo.svg" />
-    <meta name="description" content="Upload an MP4 and preview adaptive video playback in HLX." />
-    <title>HLX video library</title>
+    <title><%= appTitle %></title>
+    <meta name="description" content="<%= appDescription %>" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="HLX" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:url" content="<%= appOrigin %>/" />
+    <meta property="og:title" content="<%= appTitle %>" />
+    <meta property="og:description" content="<%= appDescription %>" />
+    <meta property="og:image" content="<%= appOrigin %>/landing/hlx-og.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="<%= cardAlt %>" />
+
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="<%= appTitle %>" />
+    <meta name="twitter:description" content="<%= appDescription %>" />
+    <meta name="twitter:image" content="<%= appOrigin %>/landing/hlx-twitter.jpg" />
+    <meta name="twitter:image:alt" content="<%= cardAlt %>" />
   </head>
   <body>
     <div id="app"></div>
